@@ -1583,7 +1583,7 @@ function trel(s){
   const M = (UI[currentLang]||UI.ru).rel_labels||{};
   // try exact match first
   if(M[s]) return M[s];
-  // try prefix match for compound labels like "Прадедушка (Берман)"
+  // try prefix match for compound labels like "Прадедушка (Иванов)"
   for(const [k,v] of Object.entries(M)){
     if(s.startsWith(k)) return v + s.slice(k.length);
   }
