@@ -1142,6 +1142,38 @@ function rcSetPerson(id, v){
   showPanel(id);
 }
 
+// ---- photo + biography in the person panel (closed tree: uploaded photos are fetched with the password) ----
+const _photoBlobCache = {};
+function fillPanelExtras(id, n){
+  const bioEl = document.getElementById('p-bio');
+  if(bioEl) bioEl.textContent = n.bio || '';
+  const img = document.getElementById('p-photo');
+  if(!img || !n.photo) return;
+  const hide = () => { const sec = document.getElementById('p-photo-sec'); if(sec) sec.style.display = 'none'; };
+  const show = src => {
+    const cur = document.getElementById('p-photo');
+    const sec = document.getElementById('p-photo-sec');
+    if(!cur || !sec || sec.dataset.pid !== id) return; // another person was opened meanwhile
+    cur.onerror = hide;
+    cur.src = src;
+    cur.style.display = 'block';
+  };
+  const link = String(n.photo);
+  const m = link.match(/\/api\/photo\/([^\/?#]+)$/);
+  if(!m){
+    // a link pasted from another site: nothing to protect on our side, show it only if it is a normal web link
+    if(/^https?:\/\//i.test(link)) show(link); else hide();
+    return;
+  }
+  const key = m[1];
+  if(_photoBlobCache[key]){ show(_photoBlobCache[key]); return; }
+  if(!_sessionPassword){ hide(); return; }
+  fetch(WORKER_URL + '/api/photo/' + key, { headers: { 'X-Password': _sessionPassword } })
+    .then(r => r.ok ? r.blob() : Promise.reject(new Error('photo ' + r.status)))
+    .then(b => { _photoBlobCache[key] = URL.createObjectURL(b); show(_photoBlobCache[key]); })
+    .catch(() => hide());
+}
+
 function showPanel(id){
   const n = IDX.nodes[id]; if(!n) return;
 
@@ -1251,6 +1283,8 @@ function showPanel(id){
 
   // ── Column 2: relatives ──
   let col2 = '';
+  if(n.photo && _sessionPassword) col2 += `<div class="p-sec" id="p-photo-sec" data-pid="${id}"><img id="p-photo" alt="" style="display:none;max-width:200px;max-height:150px;border-radius:4px;border:1px solid rgba(184,144,48,.3)"></div>`;
+  if(n.bio) col2 += `<div class="p-sec" style="max-width:340px"><h3>${t('mtype_bio')}</h3><div id="p-bio" style="font-size:.72rem;line-height:1.5;white-space:pre-wrap;max-height:140px;overflow-y:auto;color:#28180A"></div></div>`;
   const isAdminFam = famAdmin();
   if(parents.length)  col2 += `<div class="p-sec"><h3>${t('parents')}</h3>${parents.map(pid => pLinkParent(pid, id, parents.find(p => p !== pid) || null)).join('')}</div>`;
   if(spouses.length)  col2 += `<div class="p-sec"><h3>${spouses.length>1?t('spouses'):t('spouse')}</h3>${spouses.map(pLink).join('')}</div>`;
@@ -1274,6 +1308,7 @@ function showPanel(id){
     col2 += `</div>`;
   }  document.getElementById('panel-col1').innerHTML = col1;
   document.getElementById('panel-col2').innerHTML = col2;
+  fillPanelExtras(id, n);
   try {
     const lastQ = sessionStorage.getItem('kin_last_query');
     const kinInput = document.getElementById('kin-other');
