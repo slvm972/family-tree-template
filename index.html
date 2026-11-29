@@ -3361,6 +3361,7 @@ document.getElementById('btn-login').addEventListener('click', e => {
       showToast(currentLang==='he' ? 'יצאת' : currentLang==='en' ? 'Logged out' : 'Вы вышли', false);
       try { sessionStorage.removeItem('tree_role'); localStorage.removeItem('tree_pwd_saved'); localStorage.removeItem('tree_role_saved'); } catch (e) {}
       if (TREE_CONFIG.startPage) setTimeout(function () { location.replace(TREE_CONFIG.startPage); }, 500);
+      else setTimeout(function () { location.reload(); }, 500); // closed tree: back to the login wall
     }
     return;
   }
@@ -3820,7 +3821,7 @@ function hideLoader() {
 }
 
 // Показать форму входа
-function showLoginForm(errorMsg) {
+function showLoginForm(errorMsg, gate) {
   let modal = document.getElementById('login-modal');
   if (!modal) {
     modal = document.createElement('div');
@@ -3847,6 +3848,7 @@ function showLoginForm(errorMsg) {
     document.getElementById('login-btn').textContent    = t('login_btn');
 
     function closeLoginModal(){
+      if (modal.dataset.gate === '1') return; // closed tree: the login wall cannot be dismissed
       modal.style.display = 'none';
       document.getElementById('login-error').textContent = '';
       document.getElementById('login-pwd').value = '';
@@ -3873,7 +3875,7 @@ function showLoginForm(errorMsg) {
         });
         const loginData = await loginRes.json();
         if (!loginData.ok) {
-          document.getElementById('login-error').textContent = t('login_err_wrong');
+          document.getElementById('login-error').textContent = (loginData && loginData.frozen && loginData.error) ? loginData.error : t('login_err_wrong');
           document.getElementById('login-btn').textContent = t('login_btn');
           return;
         }
@@ -3922,6 +3924,10 @@ function showLoginForm(errorMsg) {
   document.getElementById('login-pwd').placeholder    = t('login_pwd_ph');
   document.getElementById('login-btn').textContent    = t('login_btn');
   if (errorMsg) document.getElementById('login-error').textContent = errorMsg;
+  modal.dataset.gate = gate ? '1' : '';
+  modal.style.background = gate ? '#0f1a25' : 'rgba(0,0,0,.7)';
+  const loginCloseBtn = document.getElementById('login-close');
+  if (loginCloseBtn) loginCloseBtn.style.display = gate ? 'none' : '';
   modal.style.display = 'flex';
   setTimeout(() => document.getElementById('login-pwd').focus(), 50);
 }
@@ -4850,36 +4856,9 @@ async function loadTree() {
     }
   }
 
-  // Гостевая ветка (нет сохранённого пароля, либо он устарел выше).
-  // Пробуем публичный санитизированный снапшот с сервера — если он
-  // доступен, гость видит актуальное дерево, а не встроенный
-  // FALLBACK_DATA. Пустой nodes в успешном ответе — не ошибка (новое
-  // дерево клиента), поэтому не откатываемся на FALLBACK_DATA в этом
-  // случае.
-  showLoader(t('loading_tree'));
-  try {
-    const res = await fetch(WORKER_URL + '/api/tree/public');
-    if (res.ok) {
-      const data = await res.json();
-      initTree(data, '');
-      return;
-    }
-    // Запрос не удался — различаем заморозку (TREE_ACTIVE=false, 402)
-    // от прочих ошибок сервера, чтобы не молчать про заморозку.
-    const body = await res.json().catch(() => null);
-    if (res.status === 402 && body?.frozen === true) {
-      hideLoader();
-      showToast(body.error, true);
-      initTree(FALLBACK_DATA, '');
-      return;
-    }
-    hideLoader();
-    initTree(FALLBACK_DATA, '');
-  } catch(e) {
-    console.warn('Публичный API недоступен, используем встроенные данные', e);
-    hideLoader();
-    initTree(FALLBACK_DATA, '');
-  }
+  // Closed tree: without a password only the login wall is shown; no tree data is requested at all.
+  hideLoader();
+  showLoginForm(null, true);
 }
 
 loadTree();

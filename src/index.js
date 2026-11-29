@@ -190,11 +190,12 @@ export default {
     }
 
     // ── GET /api/photo/:key ───────────────────────────────
-    // Public: serves an uploaded photo from R2 by its key. No auth — the
-    // value is embedded directly as <img src="..."> in the person panel,
-    // which can't attach X-Password. The panel itself still gates
-    // *display* of the <img> behind login.
+    // Requires a password (guest or admin): the tree is closed. The page fetches the
+    // image with the X-Password header and shows it through a blob: URL, because a
+    // plain <img src> cannot send headers. The R2 key stays unguessable as defence in depth.
     if(path.startsWith('/api/photo/') && method === 'GET') {
+      const photoAuth = await getRole(request, env);
+      if(!photoAuth) return err('Требуется авторизация', 401);
       if(!env.PHOTOS_BUCKET) return err('Хранилище фото не настроено (PHOTOS_BUCKET)', 500);
       const key = decodeURIComponent(path.replace('/api/photo/', ''));
       const obj = await env.PHOTOS_BUCKET.get(key);
@@ -204,46 +205,7 @@ export default {
         headers: {
           ...CORS,
           'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
-          'Cache-Control': 'public, max-age=31536000, immutable',
-        },
-      });
-    }
-
-    // ── GET /api/tree/public ─────────────────────────
-    // Public, reduced snapshot used for the initial tree render without
-    // a password. Contact details, biographies, social links and photo
-    // URLs stay private — mirrors the same endpoint already deployed in
-    // the original production Worker.
-    if(path === '/api/tree/public' && method === 'GET') {
-      const rawData = await env.TREE_KV.get('tree_data');
-      if(!rawData) return err('Данные дерева не найдены. Загрузите начальный файл.', 404);
-
-      const source = JSON.parse(rawData);
-      const publicFields = ['id', 'name', 'name_ru', 'name_en', 'name_he', 'birth', 'death', 'birth_he', 'death_he',
-                            'hebrew_name', 'sex', 'gen', 'missing', 'rel', 'genitive',
-                            'rel_en', 'rel_he', 'family_note', 'family_note_en',
-                            'family_note_he', 'other_note', 'other_note_en', 'other_note_he'];
-      const nodes = {};
-      for(const [id, person] of Object.entries(source.nodes || {})) {
-        nodes[id] = {};
-        for(const field of publicFields) {
-          if(person[field] !== undefined) nodes[id][field] = person[field];
-        }
-        nodes[id].id = nodes[id].id || id;
-      }
-
-      return new Response(JSON.stringify({
-        nodes,
-        families: source.families || {},
-        relatives: source.relatives || {},
-        child_of: source.child_of || {},
-        parent_in: source.parent_in || {},
-        grandparents: source.grandparents || {},
-      }), {
-        headers: {
-          ...CORS,
-          'Content-Type': 'application/json',
-          'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+          'Cache-Control': 'private, max-age=3600',
         },
       });
     }
