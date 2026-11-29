@@ -30,7 +30,12 @@ const ADDED = [
   'hm_tamuz', 'hm_av', 'hm_elul', 'hw_day', 'hw_month', 'hw_year_num', 'hw_year_let', 'hw_fill_greg',
   'hw_sunset_note', 'hw_need_greg', 'hw_warn_mismatch', 'hw_legacy_hint', 'hw_legacy_redo', 'hw_clear',
   'hw_err_incomplete', 'hw_err_day', 'hw_extra_mark', 'tooltip_reminders',
-  'rc_login', 'rc_me_saved', 'calendar_no_dates', 'legend_phone', 'legend_email'
+  'rc_login', 'rc_me_saved', 'calendar_no_dates', 'legend_phone', 'legend_email',
+  'ap_tab_settings', 'ps_first_run', 'ps_intro', 'ps_lang_label', 'ps_sec_names', 'ps_hint_names',
+  'ps_lbl_name_ru', 'ps_lbl_name_en', 'ps_lbl_name_he', 'ps_ph_name_ru', 'ps_ph_name_en', 'ps_ph_name_he',
+  'ps_sec_email', 'ps_lbl_email', 'ps_hint_email', 'ps_sec_guest', 'ps_hint_guest', 'ps_lbl_guest_new',
+  'ps_btn_guest', 'ps_guest_saved', 'ps_err_guest_short', 'ps_err_guest_same', 'ps_btn_save', 'ps_saved',
+  'ps_err_need_name', 'ps_err_need_email', 'ps_err_bad_email', 'ps_err_too_long', 'ps_err_generic'
 ];
 
 function skipWs(t, p) {

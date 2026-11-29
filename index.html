@@ -556,6 +556,7 @@ body.rtl #modal .hebw .hw-btn{margin-right:0;margin-left:6px}
       <button class="ap-tab active" data-ap-tab="upload" data-i="ap_tab_upload" style="padding:6px 14px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:.8rem;color:#5A3C10;border-bottom:2px solid #C09828">⬆ Загрузить</button>
       <button class="ap-tab" data-ap-tab="backups" data-i="ap_tab_backups" style="padding:6px 14px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:.8rem;color:#7A5828;border-bottom:2px solid transparent">💾 Копии</button>
       <button class="ap-tab" data-ap-tab="proposals" data-i="ap_tab_proposals" style="padding:6px 14px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:.8rem;color:#7A5828;border-bottom:2px solid transparent">📋 Предложения</button>
+      <button class="ap-tab" data-ap-tab="settings" data-i="ap_tab_settings" style="padding:6px 14px;background:none;border:none;cursor:pointer;font-family:inherit;font-size:.8rem;color:#7A5828;border-bottom:2px solid transparent">Settings</button>
     </div>
 
     <!-- Tab: Upload -->
@@ -597,6 +598,43 @@ body.rtl #modal .hebw .hw-btn{margin-right:0;margin-left:6px}
         формат не поддерживает и будут либо опущены, либо перенесены как
         обычный текст в заметки.
       </p>
+    </div>
+
+    <!-- Tab: Settings -->
+    <div class="ap-panel" data-ap-panel="settings" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span data-ps="ps_lang_label" style="font-size:.74rem;color:#7A5828">Language:</span>
+        <span>
+          <button type="button" class="ps-lang" data-lang="ru" style="padding:2px 8px;margin-left:3px;background:rgba(184,144,48,.12);border:1px solid rgba(184,144,48,.35);border-radius:3px;cursor:pointer;font-family:inherit;font-size:.7rem;color:#5A3C10">&#1056;&#1059;&#1057;</button><button type="button" class="ps-lang" data-lang="en" style="padding:2px 8px;margin-left:3px;background:rgba(184,144,48,.12);border:1px solid rgba(184,144,48,.35);border-radius:3px;cursor:pointer;font-family:inherit;font-size:.7rem;color:#5A3C10">ENG</button><button type="button" class="ps-lang" data-lang="he" style="padding:2px 8px;margin-left:3px;background:rgba(184,144,48,.12);border:1px solid rgba(184,144,48,.35);border-radius:3px;cursor:pointer;font-family:inherit;font-size:.7rem;color:#5A3C10">&#1506;&#1489;</button>
+        </span>
+      </div>
+      <div id="ps-first-run" data-ps="ps_first_run" style="display:none;background:#FFF4D6;border:1px solid rgba(184,144,48,.5);border-radius:5px;padding:8px 10px;font-size:.78rem;color:#5A3C10;margin-bottom:10px;line-height:1.5"></div>
+      <p data-ps="ps_intro" style="font-size:.72rem;color:#7A5828;margin:0 0 6px;line-height:1.5"></p>
+
+      <h4 data-ps="ps_sec_names" style="font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#B89030;margin:16px 0 6px;padding-top:12px;border-top:1px solid rgba(184,144,48,.2)"></h4>
+      <p data-ps="ps_hint_names" style="font-size:.72rem;color:#7A5828;margin:0 0 6px;line-height:1.5"></p>
+      <label data-ps="ps_lbl_name_ru" style="display:block;font-size:.74rem;color:#7A5828;margin:10px 0 3px;font-weight:600"></label>
+      <input id="ps-name-ru" type="text" maxlength="80" data-ps-ph="ps_ph_name_ru" style="width:100%;padding:6px 8px;border:1px solid rgba(184,144,48,.35);border-radius:4px;font-family:inherit;font-size:.82rem;background:#FFFDF7;color:#28180A">
+      <label data-ps="ps_lbl_name_en" style="display:block;font-size:.74rem;color:#7A5828;margin:10px 0 3px;font-weight:600"></label>
+      <input id="ps-name-en" type="text" maxlength="80" data-ps-ph="ps_ph_name_en" style="width:100%;padding:6px 8px;border:1px solid rgba(184,144,48,.35);border-radius:4px;font-family:inherit;font-size:.82rem;background:#FFFDF7;color:#28180A">
+      <label data-ps="ps_lbl_name_he" style="display:block;font-size:.74rem;color:#7A5828;margin:10px 0 3px;font-weight:600"></label>
+      <input id="ps-name-he" type="text" maxlength="80" dir="rtl" data-ps-ph="ps_ph_name_he" style="width:100%;padding:6px 8px;border:1px solid rgba(184,144,48,.35);border-radius:4px;font-family:inherit;font-size:.82rem;background:#FFFDF7;color:#28180A">
+
+      <h4 data-ps="ps_sec_email" style="font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#B89030;margin:16px 0 6px;padding-top:12px;border-top:1px solid rgba(184,144,48,.2)"></h4>
+      <p data-ps="ps_hint_email" style="font-size:.72rem;color:#7A5828;margin:0 0 6px;line-height:1.5"></p>
+      <label data-ps="ps_lbl_email" style="display:block;font-size:.74rem;color:#7A5828;margin:10px 0 3px;font-weight:600"></label>
+      <input id="ps-email" type="email" maxlength="120" data-ps-ph="ph_email" style="width:100%;padding:6px 8px;border:1px solid rgba(184,144,48,.35);border-radius:4px;font-family:inherit;font-size:.82rem;background:#FFFDF7;color:#28180A">
+
+      <div style="margin-top:14px;display:flex;align-items:center;gap:10px">
+        <button type="button" id="ps-save" data-ps="ps_btn_save" style="padding:7px 18px;background:#C09828;color:#fff;border:none;border-radius:4px;cursor:pointer;font-family:inherit;font-size:.82rem"></button>
+        <span id="ps-status" style="font-size:.78rem"></span>
+      </div>
+
+      <h4 data-ps="ps_sec_guest" style="font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:#B89030;margin:16px 0 6px;padding-top:12px;border-top:1px solid rgba(184,144,48,.2)"></h4>
+      <p data-ps="ps_hint_guest" style="font-size:.72rem;color:#7A5828;margin:0 0 6px;line-height:1.5"></p>
+      <label data-ps="ps_lbl_guest_new" style="display:block;font-size:.74rem;color:#7A5828;margin:10px 0 3px;font-weight:600"></label>
+      <input id="ps-guest-new" type="password" autocomplete="new-password" style="width:100%;padding:6px 8px;border:1px solid rgba(184,144,48,.35);border-radius:4px;font-family:inherit;font-size:.82rem;background:#FFFDF7;color:#28180A">
+      <button type="button" id="ps-guest-btn" data-ps="ps_btn_guest" style="margin-top:8px;padding:6px 14px;background:rgba(184,144,48,.15);color:#5A3C10;border:1px solid rgba(184,144,48,.4);border-radius:4px;cursor:pointer;font-family:inherit;font-size:.78rem"></button>
     </div>
 
     <!-- Tab: Backups -->
@@ -3179,6 +3217,7 @@ document.querySelectorAll('.ap-tab').forEach(tabBtn => {
 
     if(targetTab === 'backups' && typeof loadApBackups === 'function') loadApBackups();
     if(targetTab === 'proposals' && typeof loadApProposals === 'function') loadApProposals();
+    if(targetTab === 'settings' && typeof loadApSettings === 'function') loadApSettings();
   });
 });
 
@@ -4346,6 +4385,7 @@ async function reassignParentsForFix(childId, oldFamId, fatherId, motherId){
 
 // Инициализировать дерево с данными из API
 function initTree(data, pwd) {
+  setTimeout(loadProjectSettings, 0); // load the project settings (family name, e-mail ...) from the server
   IDX = data;
   if (pwd) _sessionPassword = pwd;
   buildDatalist();           // ← populate search autocomplete now that IDX is ready
@@ -4836,6 +4876,166 @@ async function loadApProposals(){
   }
 }
 
+// ---- project settings (admin form) ----
+// The family name, owner e-mail and file names live on the server (GET/PUT /api/settings), not in this file.
+let _settingsPrompted = false;
+let _projectSettings = null;
+
+function slugFromName(s){
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+}
+
+function applyProjectSettings(s){
+  if(!s) return;
+  const first = s.familyNameRu || s.familyNameEn || s.familyNameHe || '';
+  const prev = { ru: TREE_CONFIG.familyNameRu, en: TREE_CONFIG.familyNameEn, he: TREE_CONFIG.familyNameHe };
+  const nm = { ru: s.familyNameRu || first, en: s.familyNameEn || first, he: s.familyNameHe || first };
+  let changed = false;
+  if(first){
+    TREE_CONFIG.familyNameRu = nm.ru; TREE_CONFIG.familyNameEn = nm.en; TREE_CONFIG.familyNameHe = nm.he;
+    // texts of the dictionary that were built once at load time from the old names
+    if(typeof UI !== 'undefined'){
+      for(const L of ['ru', 'en', 'he']){
+        if(!UI[L] || !prev[L] || prev[L] === nm[L]) continue;
+        for(const k of ['tree_title', 'prompt_header', 'prompt_fix_header']){
+          if(typeof UI[L][k] === 'string') UI[L][k] = UI[L][k].split(prev[L]).join(nm[L]);
+        }
+        changed = true;
+      }
+    }
+  }
+  if(s.ownerEmail) TREE_CONFIG.ownerEmail = s.ownerEmail;
+  if(s.fileSlug) TREE_CONFIG.fileSlug = s.fileSlug;
+  if(s.calendarUidDomain) TREE_CONFIG.calendarUidDomain = s.calendarUidDomain;
+  if(changed && typeof window !== 'undefined' && typeof window.applyLang === 'function') window.applyLang(currentLang);
+}
+
+// fills the texts of the settings tab (labels, hints, placeholders) in the current language
+function psRefreshTexts(){
+  const M = (typeof UI !== 'undefined' && (UI[currentLang] || UI.ru)) || {};
+  document.querySelectorAll('[data-ps]').forEach(el => {
+    const v = M[el.dataset.ps];
+    if(v !== undefined && v !== '') el.textContent = v;
+  });
+  document.querySelectorAll('[data-ps-ph]').forEach(el => {
+    const v = M[el.dataset.psPh];
+    if(v !== undefined && v !== '') el.placeholder = v;
+  });
+  document.querySelectorAll('.ps-lang').forEach(b => {
+    b.style.fontWeight = (b.dataset.lang === currentLang) ? '700' : '400';
+  });
+}
+
+function openSettingsTab(firstRun){
+  const ov = document.getElementById('admin-panel-overlay');
+  if(!ov) return;
+  ov.style.display = 'flex';
+  const tab = document.querySelector('.ap-tab[data-ap-tab="settings"]');
+  if(tab) tab.click();
+  const fr = document.getElementById('ps-first-run');
+  if(fr) fr.style.display = firstRun ? 'block' : 'none';
+}
+
+async function loadProjectSettings(){
+  if(!_sessionPassword || !WORKER_URL) return;
+  try {
+    const r = await fetch(WORKER_URL + '/api/settings', { headers: { 'X-Password': _sessionPassword } });
+    if(!r.ok) return;
+    const d = await r.json();
+    if(!d || !d.ok || !d.settings) return;
+    _projectSettings = d.settings;
+    applyProjectSettings(d.settings);
+    if(window._userRole === 'admin' && !d.settings.configured && !_settingsPrompted){
+      _settingsPrompted = true;
+      openSettingsTab(true);
+    }
+  } catch(e) {}
+}
+
+async function loadApSettings(){
+  psRefreshTexts();
+  const st = document.getElementById('ps-status');
+  if(st) st.textContent = '';
+  let s = _projectSettings;
+  try {
+    const r = await fetch(WORKER_URL + '/api/settings', { headers: { 'X-Password': _sessionPassword } });
+    const d = await r.json();
+    if(d && d.ok && d.settings){ s = d.settings; _projectSettings = s; }
+  } catch(e) {}
+  if(!s) return;
+  document.getElementById('ps-name-ru').value = s.familyNameRu || '';
+  document.getElementById('ps-name-en').value = s.familyNameEn || '';
+  document.getElementById('ps-name-he').value = s.familyNameHe || '';
+  document.getElementById('ps-email').value = s.ownerEmail || '';
+}
+
+function psSay(msg, bad){
+  const st = document.getElementById('ps-status');
+  if(!st) return;
+  st.style.color = bad ? '#C03030' : '#2E7D32';
+  st.textContent = msg;
+}
+
+async function saveApSettings(){
+  const val = id => (document.getElementById(id).value || '').trim();
+  const body = { familyNameRu: val('ps-name-ru'), familyNameEn: val('ps-name-en'), familyNameHe: val('ps-name-he'), ownerEmail: val('ps-email') };
+  // the file-name slug is chosen once (from the English name); the server keeps it stable afterwards
+  if(!(_projectSettings && _projectSettings.fileSlug)) body.fileSlug = slugFromName(body.familyNameEn) || 'family';
+  try {
+    const r = await fetch(WORKER_URL + '/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Password': _sessionPassword },
+      body: JSON.stringify(body)
+    });
+    const d = await r.json().catch(() => null);
+    if(r.ok && d && d.ok){
+      _projectSettings = d.settings;
+      applyProjectSettings(d.settings);
+      const fr = document.getElementById('ps-first-run');
+      if(fr) fr.style.display = 'none';
+      psSay(t('ps_saved'), false);
+      showToast(t('ps_saved'), false);
+      return;
+    }
+    const key = (d && d.code) ? ('ps_err_' + d.code) : 'ps_err_generic';
+    psSay(t(key) !== key ? t(key) : t('ps_err_generic'), true);
+  } catch(e) {
+    psSay(t('ps_err_generic'), true);
+  }
+}
+
+async function changeGuestPassword(){
+  const inp = document.getElementById('ps-guest-new');
+  const pw = inp.value;
+  if(pw.length < 8){ psSay(t('ps_err_guest_short'), true); return; }
+  try {
+    const r = await fetch(WORKER_URL + '/api/settings/guest-password', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Password': _sessionPassword },
+      body: JSON.stringify({ password: pw })
+    });
+    if(r.ok){ inp.value = ''; psSay(t('ps_guest_saved'), false); return; }
+    psSay(r.status === 400 ? t('ps_err_guest_same') : t('ps_err_generic'), true);
+  } catch(e) {
+    psSay(t('ps_err_generic'), true);
+  }
+}
+
+function initSettingsForm(){
+  const save = document.getElementById('ps-save');
+  if(save) save.addEventListener('click', saveApSettings);
+  const gb = document.getElementById('ps-guest-btn');
+  if(gb) gb.addEventListener('click', changeGuestPassword);
+  document.querySelectorAll('.ps-lang').forEach(b => {
+    b.addEventListener('click', () => {
+      const real = document.querySelector('.lbtn[data-lang="' + b.dataset.lang + '"]');
+      if(real) real.click();
+      psRefreshTexts();
+    });
+  });
+}
+initSettingsForm();
+// ---- end project settings ----
 async function loadTree() {
   // Проверим сохранённый пароль в sessionStorage
   if (TREE_CONFIG.startPage && !sessionStorage.getItem('tree_pwd')) {

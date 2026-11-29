@@ -379,6 +379,7 @@ export default {
     // leakage of full names + exact birth dates (mirrors the fix
     // already applied in the original production Worker).
     if(path === '/calendar.ics' && method === 'GET') {
+      env = Object.assign({}, env, await settingsAsEnv(env)); // family name, slug and domain from the settings form
       const auth = await getRole(request, env);
       if(!auth) return err('Требуется авторизация', 401);
 
@@ -480,6 +481,7 @@ export default {
     // unauthenticated leakage of phone/email/social data (mirrors
     // the fix already applied in the original production Worker).
     if(path === '/contacts.vcf' && method === 'GET') {
+      env = Object.assign({}, env, await settingsAsEnv(env)); // family name, slug and domain from the settings form
       const auth = await getRole(request, env);
       if(!auth) return err('Требуется авторизация', 401);
 
@@ -1074,6 +1076,29 @@ export default {
     }
 
 
+    // -- GET /api/settings --------------------------------------
+    // Project settings (family name, owner e-mail, file names). Any logged-in role may read them:
+    // the page needs the name and the e-mail of the owner for everybody.
+    if(path === '/api/settings' && method === 'GET') {
+      const auth = await getRole(request, env);
+      if(!auth) return err('Authorization required', 401);
+      return json({ ok: true, settings: await getSettings(env) });
+    }
+
+    // -- PUT /api/settings --------------------------------------
+    // Administrator only. Body: { familyNameRu, familyNameEn, familyNameHe, ownerEmail, fileSlug? }
+    // Errors carry a "code" (need_name, need_email, bad_email, too_long) that the page turns into its own language.
+    if(path === '/api/settings' && method === 'PUT') {
+      const auth = await getRole(request, env);
+      if(auth !== 'admin') return err('Administrator only', 403);
+      const body = await request.json().catch(() => null);
+      if(!body || typeof body !== 'object') return err('Invalid body', 400);
+      const res = cleanSettings(body, await getSettings(env));
+      if(res.error) return json({ ok: false, error: res.error.message, code: res.error.code }, 400);
+      await env.TREE_KV.put(SETTINGS_KEY, JSON.stringify(res.settings));
+      return json({ ok: true, settings: res.settings });
+    }
+
     // ── 404 ──────────────────────────────────────────
     return err('Не найдено', 404);
   }
@@ -1100,4 +1125,68 @@ async function getRole(request, env) {
   if(await checkPassword(pass, await getGuestHash(env))) return 'guest';
   await rlFail(request, env);
   return null;
+}
+// -- Project settings (family name, owner e-mail, file names) --
+// Stored in KV under "project_settings"; filled in by the administrator in the page (tab "Settings").
+// Values that are still deploy-time placeholders (PLACEHOLDER_...) are treated as empty.
+const SETTINGS_KEY = 'project_settings';
+
+function settingsValue(v) {
+  return (typeof v === 'string' && v.trim() !== '' && !/^PLACEHOLDER/i.test(v)) ? v : '';
+}
+
+async function getSettings(env) {
+  let saved = {};
+  try {
+    const raw = await env.TREE_KV.get(SETTINGS_KEY);
+    if(raw) { const p = JSON.parse(raw); if(p && typeof p === 'object') saved = p; }
+  } catch(e) {}
+  return {
+    familyNameRu:      settingsValue(saved.familyNameRu) || settingsValue(env.FAMILY_NAME_RU),
+    familyNameEn:      settingsValue(saved.familyNameEn),
+    familyNameHe:      settingsValue(saved.familyNameHe),
+    ownerEmail:        settingsValue(saved.ownerEmail),
+    fileSlug:          settingsValue(saved.fileSlug) || settingsValue(env.FAMILY_SLUG),
+    calendarUidDomain: settingsValue(saved.calendarUidDomain) || settingsValue(env.CALENDAR_UID_DOMAIN),
+    configured:        saved.configured === true,
+  };
+}
+
+function cleanSettings(body, cur) {
+  const text = v => (typeof v === 'string' ? v.replace(/[\u0000-\u001F\u007F]/g, ' ').trim() : '');
+  const out = {
+    familyNameRu: text(body.familyNameRu),
+    familyNameEn: text(body.familyNameEn),
+    familyNameHe: text(body.familyNameHe),
+    ownerEmail:   text(body.ownerEmail),
+  };
+  for(const k of ['familyNameRu', 'familyNameEn', 'familyNameHe']) {
+    if(out[k].length > 80) return { error: { code: 'too_long', message: 'Field is too long: ' + k } };
+  }
+  if(!out.familyNameRu && !out.familyNameEn && !out.familyNameHe) {
+    return { error: { code: 'need_name', message: 'Family name is required in at least one language' } };
+  }
+  if(!out.ownerEmail) return { error: { code: 'need_email', message: 'E-mail is required' } };
+  if(out.ownerEmail.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out.ownerEmail)) {
+    return { error: { code: 'bad_email', message: 'E-mail address looks wrong' } };
+  }
+  // The slug (used in downloaded file names) is chosen once and then kept stable.
+  const slugOk = s => typeof s === 'string' && s.length <= 40 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s);
+  out.fileSlug = slugOk(cur.fileSlug) ? cur.fileSlug : (slugOk(body.fileSlug) ? body.fileSlug : 'family');
+  out.calendarUidDomain = /^[a-z0-9.-]{1,60}$/.test(cur.calendarUidDomain || '') ? cur.calendarUidDomain : (out.fileSlug + '.family-tree');
+  out.configured = true;
+  out.updatedAt = new Date().toISOString();
+  return { settings: out };
+}
+
+// The calendar and contacts files read FAMILY_NAME_RU / FAMILY_SLUG / CALENDAR_UID_DOMAIN from env:
+// this gives them the values saved in the settings form instead of the deploy-time placeholders.
+async function settingsAsEnv(env) {
+  const s = await getSettings(env);
+  const out = {};
+  const name = s.familyNameRu || s.familyNameEn || s.familyNameHe;
+  if(name) out.FAMILY_NAME_RU = name;
+  if(s.fileSlug) out.FAMILY_SLUG = s.fileSlug;
+  if(s.calendarUidDomain) out.CALENDAR_UID_DOMAIN = s.calendarUidDomain;
+  return out;
 }
