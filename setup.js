@@ -52,11 +52,17 @@ const M = {
     s2: 'ШАГ 2 из 5. Вход в Cloudflare',
     s2_text: [
       'Cloudflare - бесплатный сервис, на котором будет жить ваше дерево.',
-      'Сейчас откроется окно браузера. Войдите в свой аккаунт (если его нет, создайте бесплатно на cloudflare.com)',
-      'и нажмите кнопку разрешения (Allow). Потом вернитесь в это окно.'
+      'Если у вас ещё нет аккаунта, создайте его сейчас: откройте cloudflare.com, нажмите Sign up, введите почту и пароль и подтвердите почту по письму.',
+      'Когда аккаунт готов, вернитесь сюда и нажмите Enter. Откроется окно браузера: войдите в аккаунт и нажмите кнопку разрешения (Allow).',
+      'На вход даётся 2 минуты, поэтому сначала создайте аккаунт, а потом нажимайте Enter. Если не успеете, ничего страшного: можно будет повторить.'
     ],
     q_enter: 'Нажмите Enter, когда будете готовы...',
     logged_in: 'Похоже, вы уже вошли в Cloudflare. Продолжаем.',
+    login_ok: 'Вход в Cloudflare выполнен.',
+    login_fail: 'Вход в Cloudflare не завершился (на него даётся 2 минуты). Ничего страшного: попробуем ещё раз.',
+    login_unsure: 'Не удалось проверить вход в Cloudflare. Продолжаем; если дальше появится ошибка, запустите установку ещё раз.',
+    login_giveup: 'Не удалось войти в Cloudflare за три попытки. Проверьте, что вы можете войти на dash.cloudflare.com, и запустите установку ещё раз.',
+    log_hint: 'Подробности записаны в файл install-log.txt (в папке установки). Если не получается, пришлите нам этот файл. Пароли в него не записываются.',
     s3: 'ШАГ 3 из 5. Хранилища',
     s3_text: 'Создаём два хранилища: для данных дерева и для фотографий.',
     kv_ok: 'Хранилище данных создано.',
@@ -114,11 +120,17 @@ const M = {
     s2: 'STEP 2 of 5. Sign in to Cloudflare',
     s2_text: [
       'Cloudflare is a free service where your tree will live.',
-      'A browser window will open now. Sign in to your account (if you have none, create one for free at cloudflare.com)',
-      'and click the permission button (Allow). Then come back to this window.'
+      'If you do not have an account yet, create it now: open cloudflare.com, click Sign up, enter your e-mail and a password, and confirm the e-mail from the letter.',
+      'When the account is ready, come back here and press Enter. A browser window will open: sign in and click the permission button (Allow).',
+      'You get 2 minutes to sign in, so create the account first and press Enter afterwards. If you run out of time, no problem: you can try again.'
     ],
     q_enter: 'Press Enter when you are ready...',
     logged_in: 'It looks like you are already signed in to Cloudflare. Continuing.',
+    login_ok: 'Signed in to Cloudflare.',
+    login_fail: 'The sign-in to Cloudflare did not finish (you get 2 minutes for it). No problem: we will try again.',
+    login_unsure: 'Could not check the Cloudflare sign-in. Continuing; if an error appears next, run the installation again.',
+    login_giveup: 'Could not sign in to Cloudflare in three attempts. Check that you can sign in at dash.cloudflare.com, and run the installation again.',
+    log_hint: 'Details are saved in the file install-log.txt (in the installation folder). If you cannot solve it, send us this file. Passwords are never written to it.',
     s3: 'STEP 3 of 5. Storages',
     s3_text: 'Creating two storages: one for the tree data and one for photos.',
     kv_ok: 'The data storage was created.',
@@ -151,7 +163,10 @@ const M = {
   }
 };
 const T = M[LANG];
-const say = s => console.log(s);
+const LOG_FILE = path.join(ROOT, 'install-log.txt');
+// The log helps to find a problem afterwards. It never contains passwords (only the questions are logged, not the answers).
+function log(s) { try { fs.appendFileSync(LOG_FILE, String(s) + '\r\n'); } catch (e) { /* the log is only a convenience */ } }
+const say = s => { console.log(s); log(s); };
 const sayAll = a => a.forEach(x => say(x));
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -162,6 +177,7 @@ let inputClosed = false;
 rl.on('line', l => { if (lineWaiter) { const w = lineWaiter; lineWaiter = null; w(l); } else lineQueue.push(l); });
 rl.on('close', () => { inputClosed = true; if (lineWaiter) { const w = lineWaiter; lineWaiter = null; w(null); } });
 const ask = q => new Promise(res => {
+  log('? ' + q.trim());
   rl.setPrompt(q);
   rl.prompt();
   const got = v => { if (v === null) { console.log(''); process.exit(1); } res(v); };   // input closed: stop instead of looping forever
@@ -173,10 +189,13 @@ const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 
 function why(e) {
   const raw = String((e && (e.stderr || e.stdout)) || (e && e.message) || e || '').trim();
-  const tail = raw.split(/\r?\n/).filter(Boolean).slice(-3).join(' | ');
-  return tail || 'unknown';
+  const lines = raw.split(/\r?\n/).filter(Boolean);
+  log('error details: ' + lines.slice(-15).join(' | ').replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>'));
+  return lines.slice(-3).join(' | ') || 'unknown';
 }
+let dryLogins = 0;
 function dryOut(cmd) {
+  if (/wrangler whoami/.test(cmd)) { const need = process.env.FT_LOGIN_FAILS; if (need === undefined) return 'You are logged in with an OAuth Token'; return dryLogins > Number(need) ? 'You are logged in with an OAuth Token' : 'You are not authenticated. Please run `wrangler login`.'; }
   if (/kv namespace create/.test(cmd)) { if (process.env.FT_FAIL_KV === '1') throw new Error('simulated KV failure'); return 'id = "0123456789abcdef0123456789abcdef"'; }
   if (/r2 bucket create/.test(cmd)) { if (process.env.FT_FAIL_R2 === '1') throw new Error('simulated R2 failure'); return ''; }
   if (/pages project create/.test(cmd)) return '';
@@ -186,7 +205,7 @@ function dryOut(cmd) {
 }
 function runStream(cmd) {
   say('   > ' + cmd);
-  if (DRY) return '';
+  if (DRY) { if (/wrangler login/.test(cmd)) dryLogins++; return ''; }
   return execSync(cmd, { cwd: ROOT, encoding: 'utf8', stdio: 'inherit' });
 }
 function runCapture(cmd) {
@@ -195,6 +214,32 @@ function runCapture(cmd) {
 }
 const P = f => path.join(ROOT, f);
 const WEAK = ['12345678', '123456789', '1234567890', 'password', 'qwertyui', '11111111', 'qwertyuiop', 'password1'];
+
+function die() { say(T.log_hint); rl.close(); process.exit(1); }
+
+function whoami() {
+  let out = '';
+  try { out = runCapture('npx wrangler whoami'); }
+  catch (e) { out = String((e && e.stdout) || '') + String((e && e.stderr) || '') + String((e && e.message) || ''); }
+  log('whoami: ' + String(out).replace(/\s+/g, ' ').replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>').slice(0, 300));
+  if (/not authenticated/i.test(out)) return false;
+  if (/you are logged in|associated with the email|account name/i.test(out)) return true;
+  return null;
+}
+// Signing in is the step that most often fails for a newcomer (wrangler waits only 2 minutes for the browser), so it can be repeated.
+async function ensureLogin() {
+  if (whoami() === true) { say(T.logged_in); return; }
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await ask('   ' + T.q_enter);
+    try { runStream('npx wrangler login'); } catch (e) { log('login error: ' + why(e)); }
+    const st = whoami();
+    if (st === true) { say(T.login_ok); return; }
+    if (st === null) { say(T.login_unsure); return; }
+    if (attempt < 3) say(T.login_fail);
+  }
+  say(T.login_giveup);
+  die();
+}
 
 async function askPassword(q, minLen, shortMsg, other) {
   for (;;) {
@@ -235,8 +280,7 @@ async function askPassword(q, minLen, shortMsg, other) {
 
   // ---- step 2: Cloudflare sign-in ----
   say(''); say(T.s2); sayAll(T.s2_text); say('');
-  await ask('   ' + T.q_enter);
-  try { runStream('npx wrangler login'); } catch (e) { say(T.logged_in); }
+  await ensureLogin();
 
   // ---- step 3: storages ----
   say(''); say(T.s3); say(T.s3_text);
@@ -248,7 +292,7 @@ async function askPassword(q, minLen, shortMsg, other) {
     kvId = m[1];
     say(T.kv_ok);
   } catch (e) {
-    say(T.kv_fail + why(e)); say(T.kv_fail2); rl.close(); process.exit(1);
+    say(T.kv_fail + why(e)); say(T.kv_fail2); die();
   }
   let bucket = null;
   try {
@@ -266,7 +310,7 @@ async function askPassword(q, minLen, shortMsg, other) {
   if (bucket) toml = toml.replace('placeholder-photos-bucket-name', bucket);
   else toml = toml.replace(/\r?\n?\[\[r2_buckets\]\][\s\S]*?(?=\r?\n\[|$)/, '');   // no photo storage: leave its block out, or the publish would fail
   if (toml.includes('PLACEHOLDER_GUEST_HASH') || toml.includes('PLACEHOLDER_ADMIN_HASH') || toml.includes('placeholder-kv-id')) {
-    say(T.conf_bad); rl.close(); process.exit(1);
+    say(T.conf_bad); die();
   }
   fs.writeFileSync(tomlPath, toml);
 
@@ -277,9 +321,9 @@ async function askPassword(q, minLen, shortMsg, other) {
     const m = out.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i);
     if (m) workerUrl = m[0];
   } catch (e) {
-    say(T.worker_fail + why(e)); say(T.worker_fail2); rl.close(); process.exit(1);
+    say(T.worker_fail + why(e)); say(T.worker_fail2); die();
   }
-  if (!workerUrl) { say(T.worker_nourl); rl.close(); process.exit(1); }
+  if (!workerUrl) { say(T.worker_nourl); die(); }
   say(T.worker_ok + workerUrl);
 
   // ---- step 5: the site (only public files go into the "site" folder) ----
@@ -300,7 +344,7 @@ async function askPassword(q, minLen, shortMsg, other) {
     if (html === before) throw new Error('workerUrl line not found in index.html');
     fs.writeFileSync(path.join(siteDir, 'index.html'), html);
   } catch (e) {
-    say(T.site_bad + why(e)); rl.close(); process.exit(1);
+    say(T.site_bad + why(e)); die();
   }
   const projectName = 'family-tree-' + crypto.randomBytes(3).toString('hex');
   let siteUrl = null;
@@ -311,7 +355,7 @@ async function askPassword(q, minLen, shortMsg, other) {
     siteUrl = urls.length ? urls[urls.length - 1] : ('https://' + projectName + '.pages.dev');
     siteUrl = siteUrl.replace(/^https:\/\/[a-f0-9]{8}\./i, 'https://');
   } catch (e) {
-    say(T.site_fail + why(e)); say(T.site_fail2); rl.close(); process.exit(1);
+    say(T.site_fail + why(e)); say(T.site_fail2); die();
   }
 
   // ---- result ----

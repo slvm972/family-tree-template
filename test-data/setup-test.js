@@ -93,5 +93,30 @@ d = setup();
 r = run(d, GOOD, { FT_FAIL_PAGES: '1' });
 check('site publishing failure: exit code 1 and an explanation', r.code === 1 && r.out.includes('Could not publish the site'), r.out.slice(-200));
 
+// 7. signing in to Cloudflare (the step that most often fails for a newcomer)
+d = setup();
+r = run(d, GOOD);
+check('already signed in: the sign-in is skipped without asking for Enter', r.out.includes('already signed in') && !r.out.includes('wrangler login'), r.out.slice(0, 400));
+d = setup();
+r = run(d, GOOD, { FT_LOGIN_FAILS: '0' });
+check('not signed in yet: asks for Enter, signs in, continues', r.code === 0 && r.out.includes('Signed in to Cloudflare.') && r.out.includes('wrangler login') && r.out.includes('DONE!'), r.out.slice(-250));
+check('the instructions tell to create the account BEFORE pressing Enter and mention the 2 minutes', r.out.includes('create it now') && r.out.includes('2 minutes'));
+const MORE = ['short', 'guest-pass-12', 'guest-pass-12', 'admin-pass-123456', '', '', ''];
+d = setup();
+r = run(d, MORE, { FT_LOGIN_FAILS: '2' });
+check('a sign-in that fails twice is repeated and then succeeds', r.code === 0 && (r.out.match(/did not finish/g) || []).length === 2 && r.out.includes('Signed in to Cloudflare.') && r.out.includes('DONE!'), r.out.slice(-300));
+d = setup();
+r = run(d, MORE, { FT_LOGIN_FAILS: '9' });
+check('a sign-in that never succeeds stops after three attempts and points to the log', r.code === 1 && r.out.includes('three attempts') && r.out.includes('install-log.txt'), r.out.slice(-300));
+check('after a failed sign-in nothing was created or published and the settings file is untouched',
+  !fs.existsSync(path.join(d, 'site')) && !fs.existsSync(path.join(d, 'install-result.txt')) && fs.readFileSync(path.join(d, 'wrangler.toml'), 'utf8').includes('PLACEHOLDER_GUEST_HASH'));
+
+// 8. the log
+d = setup();
+r = run(d, GOOD);
+const logTxt = fs.existsSync(path.join(d, 'install-log.txt')) ? fs.readFileSync(path.join(d, 'install-log.txt'), 'utf8') : '';
+check('a log file is written', logTxt.includes('STEP 1 of 5') && logTxt.includes('DONE!'), logTxt.slice(0, 200));
+check('the log never contains a password', !/guest-pass-12|admin-pass-123456/.test(logTxt));
+
 console.log(failed ? ('\n' + failed + ' check(s) FAILED') : '\nall checks passed');
 process.exit(failed ? 1 : 0);
