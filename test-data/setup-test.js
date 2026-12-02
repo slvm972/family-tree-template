@@ -25,9 +25,11 @@ function setup(files) {
   fs.mkdirSync(path.join(dir, 'src')); fs.writeFileSync(path.join(dir, 'src', 'index.js'), '// worker\n');
   return dir;
 }
-function run(dir, lines, env) {
+function run(dir, lines, env, raw) {
+  // the first typed line is the Enter that accepts the terms of use (unless raw input is requested)
+  const input = (raw ? lines : [''].concat(lines)).join('\n') + '\n';
   const r = spawnSync(process.execPath, [path.join(dir, 'setup.js')], {
-    cwd: dir, input: lines.join('\n') + '\n', encoding: 'utf8',
+    cwd: dir, input, encoding: 'utf8',
     env: Object.assign({}, process.env, { FT_DRY: '1', FT_LANG: 'en' }, env || {}),
   });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
@@ -129,6 +131,30 @@ check('the data storage gets a unique title, so it cannot clash with an existing
 check('every wrangler call is non-interactive (npx --yes)', cmds.every(c => !/npx wrangler/.test(c)));
 const stTxt = fs.existsSync(path.join(d, 'install-state.json')) ? fs.readFileSync(path.join(d, 'install-state.json'), 'utf8') : '';
 check('the state file keeps only storage ids, no password', stTxt.includes('kvId') && !/guest-pass-12|admin-pass-123456/.test(stTxt), stTxt);
+
+// 10. terms of use and the order number
+d = setup();
+r = run(d, GOOD);
+check('the terms of use are shown before anything is asked', r.out.includes('TERMS OF USE') && r.out.indexOf('TERMS OF USE') < r.out.indexOf('STEP 1 of 5'), r.out.slice(0, 300));
+check('the terms mention one tree, no resale, own data, support and the contact', ['ONE family tree', 'resell', 'belongs to you', 'Paid support', 'slvm97238@gmail.com'].every(x => r.out.includes(x)));
+check('a copy of the accepted terms is saved as TERMS.txt', fs.existsSync(path.join(d, 'TERMS.txt')) && fs.readFileSync(path.join(d, 'TERMS.txt'), 'utf8').includes('TERMS OF USE'));
+const res10 = fs.readFileSync(path.join(d, 'install-result.txt'), 'utf8');
+check('the result file records that the terms were accepted', res10.includes('Terms: accepted (version 1)'), res10);
+d = setup();
+r = run(d, [], {}, true);
+check('without accepting the terms nothing is done (exit 1)', r.code === 1 && !fs.existsSync(path.join(d, 'site')) && !fs.existsSync(path.join(d, 'install-state.json')) && fs.readFileSync(path.join(d, 'wrangler.toml'), 'utf8').includes('PLACEHOLDER_GUEST_HASH'), r.code + ' ' + r.out.slice(-200));
+d = setup();
+r = run(d, GOOD, { FT_LANG: 'ru' });
+check('Russian system: the terms are in Russian', r.out.includes('УСЛОВИЯ ИСПОЛЬЗОВАНИЯ') && r.out.includes('ОДНО семейное дерево'), r.out.slice(0, 200));
+d = setup();
+fs.writeFileSync(path.join(d, 'order.txt'), 'Order: FT-2026-0001\nBuilt: test\n');
+r = run(d, GOOD);
+check('an order number in order.txt is shown at the start', r.out.includes('Order number: FT-2026-0001'), r.out.slice(0, 300));
+check('the order number is written to the result file', fs.readFileSync(path.join(d, 'install-result.txt'), 'utf8').includes('Order: FT-2026-0001'));
+check('the order number is also in the log', fs.readFileSync(path.join(d, 'install-log.txt'), 'utf8').includes('FT-2026-0001'));
+d = setup();
+r = run(d, GOOD);
+check('without order.txt there is no order line', !fs.readFileSync(path.join(d, 'install-result.txt'), 'utf8').includes('Order:'));
 
 console.log(failed ? ('\n' + failed + ' check(s) FAILED') : '\nall checks passed');
 process.exit(failed ? 1 : 0);

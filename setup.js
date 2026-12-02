@@ -34,6 +34,17 @@ const M = {
       '',
       'Что будет: 1) два пароля, 2) вход в Cloudflare, 3) хранилища, 4) сервер дерева, 5) сам сайт.'
     ],
+    terms_title: 'УСЛОВИЯ ИСПОЛЬЗОВАНИЯ',
+    terms: [
+      '1. Вы получаете право установить ОДНО семейное дерево для личного семейного использования.',
+      '2. Нельзя перепродавать, передавать другим лицам и публиковать установочный файл и исходный код.',
+      '3. Данные, которые вы вносите, принадлежат вам и хранятся в вашем аккаунте Cloudflare. Мы к ним доступа не имеем. Установщик не отправляет нам ни пароли, ни данные.',
+      '4. Дерево предоставляется «как есть». Платная поддержка (обновления и помощь) по желанию: если её не продлевать, дерево продолжает работать.',
+      '5. Как владелец аккаунта Cloudflare вы также принимаете условия самого Cloudflare.',
+      '6. Вопросы: slvm97238@gmail.com'
+    ],
+    terms_prompt: 'Нажмите Enter, если принимаете эти условия и хотите продолжить. Если не согласны, просто закройте это окно.',
+    order_line: 'Номер заказа: ',
     already: 'Похоже, установка уже была выполнена в этой папке (пароли в настройках уже записаны). Повторять её не нужно. Если что-то не работает, напишите нам.',
     s1: 'ШАГ 1 из 5. Два пароля',
     s1_text: [
@@ -104,6 +115,17 @@ const M = {
       '',
       'What will happen: 1) two passwords, 2) sign in to Cloudflare, 3) storages, 4) the tree server, 5) the site itself.'
     ],
+    terms_title: 'TERMS OF USE',
+    terms: [
+      '1. You receive the right to install ONE family tree for your own personal family use.',
+      '2. You may not resell, pass to other people or publish the installation file and the source code.',
+      '3. The data you enter belongs to you and is stored in your own Cloudflare account. We have no access to it. The installer does not send us your passwords or data.',
+      '4. The tree is provided "as is". Paid support (updates and help) is optional: if you do not renew it, the tree keeps working.',
+      '5. As the owner of the Cloudflare account you also accept the terms of Cloudflare itself.',
+      '6. Questions: slvm97238@gmail.com'
+    ],
+    terms_prompt: 'Press Enter if you accept these terms and want to continue. If you do not agree, just close this window.',
+    order_line: 'Order number: ',
     already: 'It looks like the installation was already done in this folder (the passwords are already in the settings). There is no need to repeat it. If something does not work, contact us.',
     s1: 'STEP 1 of 5. Two passwords',
     s1_text: [
@@ -193,6 +215,11 @@ const ask = q => new Promise(res => {
   else if (inputClosed) got(null);
   else lineWaiter = got;
 });
+const TERMS_VERSION = '1';
+// order.txt is put into the package by the builder (one line "Order: <number>"); it lets a lost or leaked file be traced to an order
+function readOrder() {
+  try { const m = fs.readFileSync(path.join(ROOT, 'order.txt'), 'utf8').match(/^Order:\s*(\S+)/m); return m ? m[1] : null; } catch (e) { return null; }
+}
 const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 
 function why(e) {
@@ -278,6 +305,14 @@ async function askPassword(q, minLen, shortMsg, other) {
   } else {
     say(''); say(T.already); rl.close(); return;
   }
+
+  // ---- terms of use (must be accepted before anything is done) ----
+  const order = readOrder();
+  if (order) { say(''); say(T.order_line + order); }
+  say(''); say(T.terms_title); sayAll(T.terms); say('');
+  await ask('   ' + T.terms_prompt);
+  try { fs.writeFileSync(P('TERMS.txt'), [T.terms_title].concat(T.terms).join('\r\n') + '\r\n'); } catch (e) { /* the copy is a convenience */ }
+  log('terms accepted (version ' + TERMS_VERSION + ')');
 
   // ---- step 1: passwords ----
   say(''); say(T.s1); sayAll(T.s1_text); say('');
@@ -381,7 +416,7 @@ async function askPassword(q, minLen, shortMsg, other) {
   }
 
   // ---- result ----
-  fs.writeFileSync(P('install-result.txt'), 'Site: ' + siteUrl + '\r\nServer: ' + workerUrl + '\r\nDate: ' + new Date().toISOString() + '\r\n');
+  fs.writeFileSync(P('install-result.txt'), 'Site: ' + siteUrl + '\r\nServer: ' + workerUrl + '\r\nDate: ' + new Date().toISOString() + '\r\n' + (order ? 'Order: ' + order + '\r\n' : '') + 'Terms: accepted (version ' + TERMS_VERSION + ')\r\n');
   say(''); say(T.done); say('   ' + siteUrl); say('');
   sayAll(T.next); say(''); say(T.saved_in); say('');
   rl.close();
