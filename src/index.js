@@ -216,7 +216,7 @@ export default {
       const auth = await getRole(request, env);
       if(!auth) return err('Требуется авторизация', 401);
 
-      const data = await env.TREE_KV.get('tree_data');
+      const data = await ensureTreeData(env);
       if(!data) return err('Данные дерева не найдены. Загрузите начальный файл.', 404);
       return new Response(data, {
         headers: { ...CORS, 'Content-Type': 'application/json' },
@@ -590,7 +590,7 @@ export default {
       const auth = await getRole(request, env);
       if(auth !== 'admin') return err('Только для администратора', 403);
 
-      const rawData = await env.TREE_KV.get('tree_data');
+      const rawData = await ensureTreeData(env);
       if(!rawData) return err('Данные дерева не найдены', 404);
 
       const IDX  = JSON.parse(rawData);
@@ -1189,4 +1189,16 @@ async function settingsAsEnv(env) {
   if(s.fileSlug) out.FAMILY_SLUG = s.fileSlug;
   if(s.calendarUidDomain) out.CALENDAR_UID_DOMAIN = s.calendarUidDomain;
   return out;
+}
+
+// -- First start: an empty tree --
+// A fresh installation has no "tree_data" in the storage. The tree request (always the first call after a login) makes sure
+// an empty tree exists, so the page opens an empty tree (with the "add the first person" hint) instead of a 404 error.
+// An existing tree is never touched. The login itself never writes (the login rate-limit test requires it).
+const EMPTY_TREE = JSON.stringify({ nodes: {}, families: {}, child_of: {}, parent_in: {}, relatives: {}, grandparents: {} });
+async function ensureTreeData(env) {
+  const data = await env.TREE_KV.get('tree_data');
+  if(data) return data;
+  await env.TREE_KV.put('tree_data', EMPTY_TREE);
+  return EMPTY_TREE;
 }
