@@ -118,5 +118,17 @@ const logTxt = fs.existsSync(path.join(d, 'install-log.txt')) ? fs.readFileSync(
 check('a log file is written', logTxt.includes('STEP 1 of 5') && logTxt.includes('DONE!'), logTxt.slice(0, 200));
 check('the log never contains a password', !/guest-pass-12|admin-pass-123456/.test(logTxt));
 
+// 9. a repeated run reuses what the earlier run created (the sandbox test hit "namespace already exists")
+d = setup();
+run(d, GOOD, { FT_FAIL_WORKER: '1' });
+r = run(d, GOOD);
+const cmds = fs.readFileSync(path.join(d, 'dry-commands.log'), 'utf8').split('\n');
+check('a repeated run reuses the data storage instead of creating it again', r.code === 0 && r.out.includes('created earlier') && cmds.filter(c => /kv namespace create/.test(c)).length === 1, cmds.join(' / '));
+check('a repeated run reuses the photo storage instead of creating it again', cmds.filter(c => /r2 bucket create/.test(c)).length === 1);
+check('the data storage gets a unique title, so it cannot clash with an existing namespace', /kv namespace create family_tree_[0-9a-f]{6}\b/.test(cmds.join('\n')), cmds.join(' / '));
+check('every wrangler call is non-interactive (npx --yes)', cmds.every(c => !/npx wrangler/.test(c)));
+const stTxt = fs.existsSync(path.join(d, 'install-state.json')) ? fs.readFileSync(path.join(d, 'install-state.json'), 'utf8') : '';
+check('the state file keeps only storage ids, no password', stTxt.includes('kvId') && !/guest-pass-12|admin-pass-123456/.test(stTxt), stTxt);
+
 console.log(failed ? ('\n' + failed + ' check(s) FAILED') : '\nall checks passed');
 process.exit(failed ? 1 : 0);

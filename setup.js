@@ -66,9 +66,11 @@ const M = {
     s3: 'ШАГ 3 из 5. Хранилища',
     s3_text: 'Создаём два хранилища: для данных дерева и для фотографий.',
     kv_ok: 'Хранилище данных создано.',
+    kv_reuse: 'Хранилище данных уже создано при прошлом запуске, используем его.',
     kv_fail: 'Не удалось создать хранилище данных. Причина: ',
     kv_fail2: 'Запустите установку ещё раз. Если повторится, напишите нам и пришлите этот текст.',
     r2_ok: 'Хранилище фотографий создано.',
+    r2_reuse: 'Хранилище фотографий уже создано при прошлом запуске, используем его.',
     r2_skip: 'Хранилище фотографий создать не удалось (возможно, Cloudflare просит сначала включить эту услугу в аккаунте). Это не страшно: дерево будет работать, загрузку фотографий можно включить позже.',
     s4: 'ШАГ 4 из 5. Сервер дерева',
     s4_text: 'Публикуем «сервер»: он хранит данные и проверяет пароли.',
@@ -134,9 +136,11 @@ const M = {
     s3: 'STEP 3 of 5. Storages',
     s3_text: 'Creating two storages: one for the tree data and one for photos.',
     kv_ok: 'The data storage was created.',
+    kv_reuse: 'The data storage was created earlier (in a previous run), using it.',
     kv_fail: 'Could not create the data storage. Reason: ',
     kv_fail2: 'Run the installation again. If it repeats, contact us and send this text.',
     r2_ok: 'The photo storage was created.',
+    r2_reuse: 'The photo storage was created earlier (in a previous run), using it.',
     r2_skip: 'The photo storage could not be created (Cloudflare may ask you to enable this service in your account first). This is fine: the tree will work, and photo upload can be enabled later.',
     s4: 'STEP 4 of 5. The tree server',
     s4_text: 'Publishing the "server": it stores the data and checks the passwords.',
@@ -167,6 +171,10 @@ const LOG_FILE = path.join(ROOT, 'install-log.txt');
 // The log helps to find a problem afterwards. It never contains passwords (only the questions are logged, not the answers).
 function log(s) { try { fs.appendFileSync(LOG_FILE, String(s) + '\r\n'); } catch (e) { /* the log is only a convenience */ } }
 const say = s => { console.log(s); log(s); };
+// What was already created in the Cloudflare account (ids only, no secrets), so a repeated run reuses it instead of failing on a name clash.
+const STATE_FILE = path.join(ROOT, 'install-state.json');
+function loadState() { try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) || {}; } catch (e) { return {}; } }
+function saveState(o) { try { fs.writeFileSync(STATE_FILE, JSON.stringify(o)); } catch (e) { /* not critical */ } }
 const sayAll = a => a.forEach(x => say(x));
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -189,9 +197,10 @@ const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
 
 function why(e) {
   const raw = String((e && (e.stderr || e.stdout)) || (e && e.message) || e || '').trim();
-  const lines = raw.split(/\r?\n/).filter(Boolean);
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   log('error details: ' + lines.slice(-15).join(' | ').replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>'));
-  return lines.slice(-3).join(' | ') || 'unknown';
+  const shown = lines.filter(l => !/Logs were written|^\uD83E\uDEB5/.test(l));
+  return shown.slice(-4).join(' | ') || 'unknown';
 }
 let dryLogins = 0;
 function dryOut(cmd) {
@@ -209,7 +218,7 @@ function runStream(cmd) {
   return execSync(cmd, { cwd: ROOT, encoding: 'utf8', stdio: 'inherit' });
 }
 function runCapture(cmd) {
-  if (DRY) return dryOut(cmd);
+  if (DRY) { try { fs.appendFileSync(P('dry-commands.log'), cmd + '\n'); } catch (e) {} return dryOut(cmd); }
   return execSync(cmd, { cwd: ROOT, encoding: 'utf8', stdio: ['inherit', 'pipe', 'pipe'] });
 }
 const P = f => path.join(ROOT, f);
@@ -219,7 +228,7 @@ function die() { say(T.log_hint); rl.close(); process.exit(1); }
 
 function whoami() {
   let out = '';
-  try { out = runCapture('npx wrangler whoami'); }
+  try { out = runCapture('npx --yes wrangler whoami'); }
   catch (e) { out = String((e && e.stdout) || '') + String((e && e.stderr) || '') + String((e && e.message) || ''); }
   log('whoami: ' + String(out).replace(/\s+/g, ' ').replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>').slice(0, 300));
   if (/not authenticated/i.test(out)) return false;
@@ -231,7 +240,7 @@ async function ensureLogin() {
   if (whoami() === true) { say(T.logged_in); return; }
   for (let attempt = 1; attempt <= 3; attempt++) {
     await ask('   ' + T.q_enter);
-    try { runStream('npx wrangler login'); } catch (e) { log('login error: ' + why(e)); }
+    try { runStream('npx --yes wrangler login'); } catch (e) { log('login error: ' + why(e)); }
     const st = whoami();
     if (st === true) { say(T.login_ok); return; }
     if (st === null) { say(T.login_unsure); return; }
@@ -284,24 +293,37 @@ async function askPassword(q, minLen, shortMsg, other) {
 
   // ---- step 3: storages ----
   say(''); say(T.s3); say(T.s3_text);
-  let kvId = null;
-  try {
-    const out = runCapture('npx wrangler kv namespace create TREE_KV');
-    const m = out.match(/id\s*=\s*"([a-f0-9]+)"/i) || out.match(/"id":\s*"([a-f0-9]+)"/i);
-    if (!m) throw new Error('namespace id not found in the wrangler output');
-    kvId = m[1];
-    say(T.kv_ok);
-  } catch (e) {
-    say(T.kv_fail + why(e)); say(T.kv_fail2); die();
+  const state = loadState();
+  let kvId = state.kvId || null;
+  if (kvId) {
+    say(T.kv_reuse);
+  } else {
+    try {
+      // a unique title: a namespace with the same title may already exist in the account (an earlier attempt, another project)
+      const title = 'family_tree_' + crypto.randomBytes(3).toString('hex');
+      const out = runCapture('npx --yes wrangler kv namespace create ' + title);
+      const m = out.match(/id\s*=\s*"([a-f0-9]+)"/i) || out.match(/"id":\s*"([a-f0-9]+)"/i) || out.match(/\b([a-f0-9]{32})\b/i);
+      if (!m) throw new Error('namespace id not found in the wrangler output');
+      kvId = m[1];
+      state.kvId = kvId; saveState(state);
+      say(T.kv_ok);
+    } catch (e) {
+      say(T.kv_fail + why(e)); say(T.kv_fail2); die();
+    }
   }
-  let bucket = null;
-  try {
-    bucket = 'family-tree-photos-' + Date.now().toString(36);
-    runCapture('npx wrangler r2 bucket create ' + bucket);
-    say(T.r2_ok);
-  } catch (e) {
-    bucket = null;
-    say(T.r2_skip);
+  let bucket = state.bucket || null;
+  if (bucket) {
+    say(T.r2_reuse);
+  } else {
+    try {
+      bucket = 'family-tree-photos-' + Date.now().toString(36);
+      runCapture('npx --yes wrangler r2 bucket create ' + bucket);
+      state.bucket = bucket; saveState(state);
+      say(T.r2_ok);
+    } catch (e) {
+      bucket = null;
+      say(T.r2_skip);
+    }
   }
 
   // ---- settings file ----
@@ -317,7 +339,7 @@ async function askPassword(q, minLen, shortMsg, other) {
   // ---- step 4: Worker ----
   let workerUrl = null;
   try {
-    const out = runCapture('npx wrangler deploy');
+    const out = runCapture('npx --yes wrangler deploy');
     const m = out.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i);
     if (m) workerUrl = m[0];
   } catch (e) {
@@ -349,8 +371,8 @@ async function askPassword(q, minLen, shortMsg, other) {
   const projectName = 'family-tree-' + crypto.randomBytes(3).toString('hex');
   let siteUrl = null;
   try {
-    try { runCapture('npx wrangler pages project create ' + projectName + ' --production-branch main'); } catch (e) { /* may already exist: deploy below will tell */ }
-    const out = runCapture('npx wrangler pages deploy site --project-name ' + projectName + ' --branch main');
+    try { runCapture('npx --yes wrangler pages project create ' + projectName + ' --production-branch main'); } catch (e) { /* may already exist: deploy below will tell */ }
+    const out = runCapture('npx --yes wrangler pages deploy site --project-name ' + projectName + ' --branch main');
     const urls = out.match(/https:\/\/[a-z0-9.-]+\.pages\.dev/gi) || [];
     siteUrl = urls.length ? urls[urls.length - 1] : ('https://' + projectName + '.pages.dev');
     siteUrl = siteUrl.replace(/^https:\/\/[a-f0-9]{8}\./i, 'https://');
