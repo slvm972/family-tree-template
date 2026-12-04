@@ -130,6 +130,9 @@ function check(name, cond, extra) {
   await p.api.changeGuestPassword();
   check('a refused guest password (same as administrator) gets its message', p.els['ps-status'].textContent === 'TXT:ps_err_guest_same');
 
+  const tabLabelRaw = (html.match(/<button[^>]*data-ap-tab="settings"[^>]*>([^<]*)</) || [])[1] || '';
+  const tabLabel = tabLabelRaw.replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n));
+  check('the Settings tab button has a Russian default label (the page text is Russian until another language is chosen)', /[\u0410-\u044F]/.test(tabLabel), tabLabel);
   console.log(failed ? ('\n' + failed + ' check(s) FAILED') : '\nall checks passed');
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error('FAIL: unexpected error: ' + e.message); process.exit(1); });

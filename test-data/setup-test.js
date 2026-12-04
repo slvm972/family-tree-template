@@ -156,5 +156,16 @@ d = setup();
 r = run(d, GOOD);
 check('without order.txt there is no order line', !fs.readFileSync(path.join(d, 'install-result.txt'), 'utf8').includes('Order:'));
 
+// 11. the finished tree is opened in the browser
+d = setup();
+r = run(d, GOOD);
+let cmds11 = fs.readFileSync(path.join(d, 'dry-commands.log'), 'utf8');
+check('at the end the finished site is opened in the browser', /^OPEN https:\/\/family-tree-[0-9a-f]{6}\.pages\.dev$/m.test(cmds11) && r.out.includes('Opening your tree'), cmds11.slice(-200));
+check('the browser tab "Authorization granted" can be closed (the buyer is told)', (function () { const d2 = setup(); const r2 = run(d2, GOOD, { FT_LOGIN_FAILS: '0' }); return r2.out.includes('Authorization granted'); })());
+d = setup();
+r = run(d, GOOD, { FT_FAIL_PAGES: '1' });
+const cmdsFail = fs.existsSync(path.join(d, 'dry-commands.log')) ? fs.readFileSync(path.join(d, 'dry-commands.log'), 'utf8') : '';
+check('if publishing fails, nothing is opened', r.code === 1 && !/^OPEN /m.test(cmdsFail));
+
 console.log(failed ? ('\n' + failed + ' check(s) FAILED') : '\nall checks passed');
 process.exit(failed ? 1 : 0);

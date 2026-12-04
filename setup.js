@@ -69,7 +69,7 @@ const M = {
     ],
     q_enter: 'Нажмите Enter, когда будете готовы...',
     logged_in: 'Похоже, вы уже вошли в Cloudflare. Продолжаем.',
-    login_ok: 'Вход в Cloudflare выполнен.',
+    login_ok: 'Вход в Cloudflare выполнен. Вкладку браузера «Authorization granted» можно закрыть.',
     login_fail: 'Вход в Cloudflare не завершился (на него даётся 2 минуты). Ничего страшного: попробуем ещё раз.',
     login_unsure: 'Не удалось проверить вход в Cloudflare. Продолжаем; если дальше появится ошибка, запустите установку ещё раз.',
     login_giveup: 'Не удалось войти в Cloudflare за три попытки. Проверьте, что вы можете войти на dash.cloudflare.com, и запустите установку ещё раз.',
@@ -105,6 +105,7 @@ const M = {
       '  4. Отправьте родным ссылку и пароль для родственников.'
     ],
     saved_in: 'Ссылка сохранена в файле install-result.txt (пароли в него не записываются).',
+    opening: 'Открываю ваше дерево в браузере. Если страница не открылась сразу, подождите минуту и обновите её (новый сайт иногда появляется с задержкой).',
   },
   en: {
     title: '\u{1F333} Installing your family tree',
@@ -150,7 +151,7 @@ const M = {
     ],
     q_enter: 'Press Enter when you are ready...',
     logged_in: 'It looks like you are already signed in to Cloudflare. Continuing.',
-    login_ok: 'Signed in to Cloudflare.',
+    login_ok: 'Signed in to Cloudflare. You can close the browser tab "Authorization granted".',
     login_fail: 'The sign-in to Cloudflare did not finish (you get 2 minutes for it). No problem: we will try again.',
     login_unsure: 'Could not check the Cloudflare sign-in. Continuing; if an error appears next, run the installation again.',
     login_giveup: 'Could not sign in to Cloudflare in three attempts. Check that you can sign in at dash.cloudflare.com, and run the installation again.',
@@ -186,6 +187,7 @@ const M = {
       '  4. Send your relatives the link and the password for relatives.'
     ],
     saved_in: 'The link is saved in the file install-result.txt (passwords are never written to it).',
+    opening: 'Opening your tree in the browser. If the page does not open at once, wait a minute and refresh it (a new site sometimes appears with a delay).',
   }
 };
 const T = M[LANG];
@@ -249,6 +251,15 @@ function runCapture(cmd) {
   return execSync(cmd, { cwd: ROOT, encoding: 'utf8', stdio: ['inherit', 'pipe', 'pipe'] });
 }
 const P = f => path.join(ROOT, f);
+// Opens the finished tree in the default browser (the address is built by this installer: only safe characters).
+function openBrowser(url) {
+  if (DRY) { try { fs.appendFileSync(P('dry-commands.log'), 'OPEN ' + url + '\n'); } catch (e) {} return; }
+  try {
+    if (process.platform === 'win32') execSync('start "" "' + url + '"', { shell: 'cmd.exe', stdio: 'ignore' });
+    else if (process.platform === 'darwin') execSync('open "' + url + '"', { stdio: 'ignore' });
+    else execSync('xdg-open "' + url + '"', { stdio: 'ignore' });
+  } catch (e) { log('could not open the browser: ' + why(e)); }
+}
 const WEAK = ['12345678', '123456789', '1234567890', 'password', 'qwertyui', '11111111', 'qwertyuiop', 'password1'];
 
 function die() { say(T.log_hint); rl.close(); process.exit(1); }
@@ -419,5 +430,7 @@ async function askPassword(q, minLen, shortMsg, other) {
   fs.writeFileSync(P('install-result.txt'), 'Site: ' + siteUrl + '\r\nServer: ' + workerUrl + '\r\nDate: ' + new Date().toISOString() + '\r\n' + (order ? 'Order: ' + order + '\r\n' : '') + 'Terms: accepted (version ' + TERMS_VERSION + ')\r\n');
   say(''); say(T.done); say('   ' + siteUrl); say('');
   sayAll(T.next); say(''); say(T.saved_in); say('');
+  say(T.opening);
+  openBrowser(siteUrl);
   rl.close();
 })();
