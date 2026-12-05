@@ -24,10 +24,24 @@ async function sha256(str) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
 }
 
+function isSha256Hex(v) {
+  return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
+}
+
+// Compares two strings without stopping at the first different character.
+function safeEqual(a, b) {
+  if(typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let d = 0;
+  for(let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
 async function checkPassword(provided, storedHash) {
   if(!provided) return false;
+  // A stored value that is not a real SHA-256 hash (for example a deploy-time placeholder) never matches anything.
+  if(!isSha256Hex(storedHash)) return false;
   const h = await sha256(provided);
-  return h === storedHash;
+  return safeEqual(h, storedHash);
 }
 
 function childFamilyConflict(IDX, cid, targetFamId) {
@@ -94,7 +108,7 @@ export default {
 
     // ── Brute-force guard: too many failed attempts from this IP ──
     const rlHasPassword = !!(request.headers.get('X-Password') || request.headers.get('Authorization'));
-    if((rlHasPassword || (path === '/api/login' && method === 'POST')) && await rlBlocked(request, env)) {
+    if((rlHasPassword || (path === '/api/login' && method === 'POST') || (path === '/api/setup' && method === 'POST')) && await rlBlocked(request, env)) {
       return json({ ok: false, error: 'Слишком много неверных попыток. Попробуйте позже.' }, 429);
     }
 
@@ -103,7 +117,7 @@ export default {
     // Returns: { ok, role: 'guest'|'admin' }
     if(path === '/api/login' && method === 'POST') {
       const { password } = await request.json().catch(() => ({}));
-      if(await checkPassword(password, env.ADMIN_PASSWORD_HASH)) {
+      if(await checkPassword(password, await getAdminHash(env))) {
         return json({ ok: true, role: 'admin' });
       }
       if(await checkPassword(password, await getGuestHash(env))) {
@@ -111,6 +125,36 @@ export default {
       }
       await rlFail(request, env);
       return err('Неверный пароль', 401);
+    }
+
+    // -- GET /api/setup-status --------------------------------
+    // Public. Tells the page whether the first-run setup (choosing both passwords in the browser) is still needed.
+    // It reveals nothing but yes/no: the setup itself needs the one-time key that only the installer link carries.
+    if(path === '/api/setup-status' && method === 'GET') {
+      return json({ ok: true, needsSetup: !(await isSetupDone(env)) });
+    }
+
+    // -- POST /api/setup --------------------------------------
+    // First-run setup: the owner chooses the administrator password and the relatives password in the browser.
+    // Body: { token, adminPassword, guestPassword }. The token is the one-time key from the installer link; only its
+    // SHA-256 hash is kept in the deploy settings (SETUP_TOKEN_HASH). Works exactly once; wrong keys are counted
+    // by the same per-address limit as wrong passwords (see the guard above).
+    if(path === '/api/setup' && method === 'POST') {
+      if(await isSetupDone(env)) return json({ ok: false, error: 'Setup is already done', code: 'already_done' }, 409);
+      const body = await request.json().catch(() => null);
+      if(!body || typeof body !== 'object') return json({ ok: false, error: 'Invalid body', code: 'bad_request' }, 400);
+      const tokenOk = typeof body.token === 'string' && body.token.length >= 16 && body.token.length <= 200
+        && isSha256Hex(env.SETUP_TOKEN_HASH) && safeEqual(await sha256(body.token), env.SETUP_TOKEN_HASH);
+      if(!tokenOk) {
+        await rlFail(request, env);
+        return json({ ok: false, error: 'Invalid setup key', code: 'bad_token' }, 403);
+      }
+      const bad = checkSetupPasswords(body.adminPassword, body.guestPassword);
+      if(bad) return json({ ok: false, error: bad.message, code: bad.code }, 400);
+      await env.TREE_KV.put('admin_password_hash', await sha256(body.adminPassword));
+      await env.TREE_KV.put('guest_password_hash_override', await sha256(body.guestPassword));
+      await env.TREE_KV.put(SETUP_DONE_KEY, '1');   // last: if anything above failed, the setup can simply be repeated
+      return json({ ok: true, role: 'admin' });
     }
 
     // ── PATCH /api/settings/guest-password ───────────────
@@ -129,7 +173,7 @@ export default {
       // Guard against setting the guest password equal to the admin
       // password — would let guests silently gain admin rights since
       // /api/login checks ADMIN_PASSWORD_HASH first.
-      if(await checkPassword(body.password, env.ADMIN_PASSWORD_HASH)) {
+      if(await checkPassword(body.password, await getAdminHash(env))) {
         return err('Пароль гостя не должен совпадать с паролем администратора');
       }
 
@@ -1113,6 +1157,42 @@ async function getGuestHash(env) {
   return override || env.GUEST_PASSWORD_HASH;
 }
 
+// -- First-run setup (passwords chosen in the browser) --
+// A new installation is published without passwords: the deploy settings hold placeholders only, and the installer opens
+// the browser on a link with a one-time key. The page sends the key and both passwords to POST /api/setup (see above).
+// The administrator password is then kept as a hash in the KV storage (like the relatives password override) and checked first;
+// a hash in the deploy settings is the fallback, so installations made the old way and the demo work unchanged.
+const SETUP_DONE_KEY = 'setup_done';
+const SETUP_WEAK = ['12345678', '123456789', '1234567890', 'password', 'qwertyui', '11111111', 'qwertyuiop', 'password1'];
+
+async function getAdminHash(env) {
+  try {
+    const override = await env.TREE_KV.get('admin_password_hash');
+    if(isSha256Hex(override)) return override;
+  } catch(e) { /* fall back to the deploy-time hash */ }
+  return env.ADMIN_PASSWORD_HASH;
+}
+
+async function isSetupDone(env) {
+  if(isSha256Hex(env.ADMIN_PASSWORD_HASH)) return true;   // passwords were set at deploy time (old installer, demo)
+  try { return (await env.TREE_KV.get(SETUP_DONE_KEY)) === '1'; }
+  catch(e) { return true; }                               // on a storage problem the setup is never offered
+}
+
+// Same rules as the installer used to apply in the console. Returns null when both passwords are fine.
+function checkSetupPasswords(admin, guest) {
+  if(typeof admin !== 'string' || typeof guest !== 'string' || !admin || !guest) {
+    return { code: 'need_both', message: 'Both passwords are required' };
+  }
+  if(admin.length > 200 || guest.length > 200) return { code: 'too_long', message: 'A password is too long' };
+  if(guest.length < 8)  return { code: 'guest_short', message: 'The relatives password must be at least 8 characters' };
+  if(admin.length < 10) return { code: 'admin_short', message: 'The administrator password must be at least 10 characters' };
+  if(SETUP_WEAK.includes(guest.toLowerCase())) return { code: 'guest_weak', message: 'The relatives password is too simple' };
+  if(SETUP_WEAK.includes(admin.toLowerCase())) return { code: 'admin_weak', message: 'The administrator password is too simple' };
+  if(admin === guest) return { code: 'same', message: 'The two passwords must differ' };
+  return null;
+}
+
 async function getRole(request, env) {
   // Accept password via Authorization header: "Bearer <password>"
   // or via X-Password header
@@ -1121,7 +1201,7 @@ async function getRole(request, env) {
   const pass   = xpass || auth.replace('Bearer ', '');
 
   if(!pass) return null;
-  if(await checkPassword(pass, env.ADMIN_PASSWORD_HASH)) return 'admin';
+  if(await checkPassword(pass, await getAdminHash(env))) return 'admin';
   if(await checkPassword(pass, await getGuestHash(env))) return 'guest';
   await rlFail(request, env);
   return null;
