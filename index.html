@@ -3024,6 +3024,7 @@ document.addEventListener('click', () => {
 });
 </script>
 <script src="tree-print.js"></script>
+<script src="tree-setup.js"></script>
 <script>
 
 // ════════════════════════════════════════════════════════
@@ -5037,6 +5038,8 @@ function initSettingsForm(){
 initSettingsForm();
 // ---- end project settings ----
 async function loadTree() {
+  // First-run setup (the passwords are chosen in the browser, see tree-setup.js): when that screen takes over, stop here.
+  if (typeof TreeSetup !== 'undefined' && await TreeSetup.run()) return;
   // Проверим сохранённый пароль в sessionStorage
   if (TREE_CONFIG.startPage && !sessionStorage.getItem('tree_pwd')) {
     // страница-витрина (демо): пароль мог быть сохранён на устройстве («Запомнить»)
