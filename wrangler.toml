@@ -9,6 +9,10 @@ id = "placeholder-kv-id"
 [vars]
 GUEST_PASSWORD_HASH = "PLACEHOLDER_GUEST_HASH"
 ADMIN_PASSWORD_HASH = "PLACEHOLDER_ADMIN_HASH"
+# First-run setup: the installer puts here the SHA-256 hash of a one-time key. The owner opens the site on a link that carries
+# the key and chooses the two passwords in the browser. The two hash lines above are only used by installations made the old way
+# (and by local tests through .dev.vars); in a new installation they stay as placeholders and never match any password.
+SETUP_TOKEN_HASH = "PLACEHOLDER_SETUP_TOKEN_HASH"
 # R5: subscription freeze flag. Set to "false" to freeze the tree
 # (e.g. lapsed support subscription) without deleting any data.
 TREE_ACTIVE = "true"

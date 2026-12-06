@@ -1,8 +1,11 @@
 // setup.js - one-time installer of the family tree: node setup.js
-// What it does, step by step: asks for two passwords, signs in to Cloudflare, creates the storages,
+// What it does, step by step: signs in to Cloudflare, creates the storages,
 // publishes the Worker (the "server" of the tree) and the site, and prints the link to the finished tree.
 // The family name, e-mail and other details are NOT asked here: the administrator fills them in
 // inside the tree itself (tab "Settings"), on the first start.
+// The two passwords are NOT asked here: the owner chooses them in the browser, on the first open of the tree.
+// For that the installer makes a one-time key, keeps only its SHA-256 hash in wrangler.toml (SETUP_TOKEN_HASH)
+// and opens the site on a link that carries the key after the # sign (so it never reaches a server): https://<site>/#setup=<key>
 // Messages are in the language of the operating system (Russian, otherwise English). FT_LANG=ru|en overrides it.
 // FT_DRY=1 runs the whole flow without calling Cloudflare (used by test-data/setup-test.js).
 
@@ -32,7 +35,7 @@ const M = {
       'Ничего сложного делать не нужно: отвечайте на вопросы и нажимайте Enter.',
       'Не закрывайте это окно, пока не увидите слово «ГОТОВО».',
       '',
-      'Что будет: 1) два пароля, 2) вход в Cloudflare, 3) хранилища, 4) сервер дерева, 5) сам сайт.'
+      'Что будет: 1) вход в Cloudflare, 2) хранилища, 3) сервер дерева, 4) сам сайт. Два пароля вы придумаете в самом конце, уже в браузере.'
     ],
     terms_title: 'УСЛОВИЯ ИСПОЛЬЗОВАНИЯ',
     terms: [
@@ -45,22 +48,8 @@ const M = {
     ],
     terms_prompt: 'Нажмите Enter, если принимаете эти условия и хотите продолжить. Если не согласны, просто закройте это окно.',
     order_line: 'Номер заказа: ',
-    already: 'Похоже, установка уже была выполнена в этой папке (пароли в настройках уже записаны). Повторять её не нужно. Если что-то не работает, напишите нам.',
-    s1: 'ШАГ 1 из 5. Два пароля',
-    s1_text: [
-      'Пароль для родственников: по нему родные заходят в дерево и смотрят его. Придумайте такой, который легко сказать по телефону.',
-      'Пароль администратора: только для вас. По нему вы меняете дерево и настройки.',
-      'Пароли должны отличаться. Запишите их в надёжном месте: позже пароль можно заменить, но нельзя посмотреть.'
-    ],
-    q_guest: 'Пароль для родственников (не короче 8 знаков): ',
-    q_admin: 'Пароль администратора (не короче 10 знаков): ',
-    e_empty: 'Пароль не может быть пустым. Попробуйте ещё раз.',
-    e_guest_short: 'Слишком короткий: для родственников нужно не меньше 8 знаков. Попробуйте ещё раз.',
-    e_admin_short: 'Слишком короткий: для администратора нужно не меньше 10 знаков. Попробуйте ещё раз.',
-    e_same: 'Пароль администратора должен отличаться от пароля для родственников. Попробуйте ещё раз.',
-    e_weak: 'Слишком простой пароль. Придумайте другой.',
-    pw_ok: 'Пароли приняты.',
-    s2: 'ШАГ 2 из 5. Вход в Cloudflare',
+    already: 'Похоже, установка уже была выполнена в этой папке (настройки уже записаны). Повторять её не нужно. Если что-то не работает, напишите нам.',
+    s2: 'ШАГ 1 из 4. Вход в Cloudflare',
     s2_text: [
       'Cloudflare - бесплатный сервис, на котором будет жить ваше дерево.',
       'Если у вас ещё нет аккаунта, создайте его сейчас: откройте cloudflare.com, нажмите Sign up, введите почту и пароль и подтвердите почту по письму.',
@@ -74,7 +63,7 @@ const M = {
     login_unsure: 'Не удалось проверить вход в Cloudflare. Продолжаем; если дальше появится ошибка, запустите установку ещё раз.',
     login_giveup: 'Не удалось войти в Cloudflare за три попытки. Проверьте, что вы можете войти на dash.cloudflare.com, и запустите установку ещё раз.',
     log_hint: 'Подробности записаны в файл install-log.txt (в папке установки). Если не получается, пришлите нам этот файл. Пароли в него не записываются.',
-    s3: 'ШАГ 3 из 5. Хранилища',
+    s3: 'ШАГ 2 из 4. Хранилища',
     s3_text: 'Создаём два хранилища: для данных дерева и для фотографий.',
     kv_ok: 'Хранилище данных создано.',
     kv_reuse: 'Хранилище данных уже создано при прошлом запуске, используем его.',
@@ -83,15 +72,15 @@ const M = {
     r2_ok: 'Хранилище фотографий создано.',
     r2_reuse: 'Хранилище фотографий уже создано при прошлом запуске, используем его.',
     r2_skip: 'Хранилище фотографий создать не удалось (возможно, Cloudflare просит сначала включить эту услугу в аккаунте). Это не страшно: дерево будет работать, загрузку фотографий можно включить позже.',
-    s4: 'ШАГ 4 из 5. Сервер дерева',
+    s4: 'ШАГ 3 из 4. Сервер дерева',
     s4_text: 'Публикуем «сервер»: он хранит данные и проверяет пароли.',
     conf: 'Записываем настройки...',
-    conf_bad: 'Не удалось записать пароли в настройки. Ничего не опубликовано. Напишите нам.',
+    conf_bad: 'Не удалось записать настройки. Ничего не опубликовано. Напишите нам.',
     worker_ok: 'Сервер опубликован: ',
     worker_fail: 'Не удалось опубликовать сервер. Причина: ',
     worker_fail2: 'Запустите установку ещё раз. Если повторится, напишите нам и пришлите этот текст.',
     worker_nourl: 'Сервер опубликован, но адрес не удалось определить автоматически. Напишите нам.',
-    s5: 'ШАГ 5 из 5. Сайт дерева',
+    s5: 'ШАГ 4 из 4. Сайт дерева',
     s5_text: 'Публикуем сам сайт, который откроют ваши родные.',
     site_bad: 'Не удалось подготовить файлы сайта: ',
     site_fail: 'Не удалось опубликовать сайт. Причина: ',
@@ -99,12 +88,13 @@ const M = {
     done: 'ГОТОВО! Ваше семейное дерево:',
     next: [
       'Что делать дальше:',
-      '  1. Откройте ссылку выше в браузере.',
-      '  2. Войдите по паролю администратора (тому, что вы придумали в шаге 1).',
-      '  3. Дерево само предложит заполнить форму: название семьи и вашу почту. Это займёт минуту.',
-      '  4. Отправьте родным ссылку и пароль для родственников.'
+      '  1. В браузере откроется страница вашего дерева (по ссылке для первого входа). Если она не открылась, откройте эту ссылку вручную.',
+      '  2. Там вы придумаете два пароля: для администратора (только для вас) и для родственников. На странице написано, зачем нужен каждый.',
+      '  3. Потом дерево предложит заполнить форму: название семьи и вашу почту. Это займёт минуту.',
+      '  4. Родным отправьте обычный адрес сайта (без знака #) и пароль для родственников.'
     ],
-    saved_in: 'Ссылка сохранена в файле install-result.txt (пароли в него не записываются).',
+    first_link: 'Ссылка для первого входа (одноразовая: по ней вы придумаете пароли):',
+    saved_in: 'Обе ссылки сохранены в файле install-result.txt. Ссылку для первого входа никому не показывайте, пока не придумали пароли.',
     opening: 'Открываю ваше дерево в браузере. Если страница не открылась сразу, подождите минуту и обновите её (новый сайт иногда появляется с задержкой).',
   },
   en: {
@@ -114,7 +104,7 @@ const M = {
       'Nothing difficult is needed: answer the questions and press Enter.',
       'Do not close this window until you see the word "DONE".',
       '',
-      'What will happen: 1) two passwords, 2) sign in to Cloudflare, 3) storages, 4) the tree server, 5) the site itself.'
+      'What will happen: 1) sign in to Cloudflare, 2) storages, 3) the tree server, 4) the site itself. You will choose the two passwords at the very end, in the browser.'
     ],
     terms_title: 'TERMS OF USE',
     terms: [
@@ -127,22 +117,8 @@ const M = {
     ],
     terms_prompt: 'Press Enter if you accept these terms and want to continue. If you do not agree, just close this window.',
     order_line: 'Order number: ',
-    already: 'It looks like the installation was already done in this folder (the passwords are already in the settings). There is no need to repeat it. If something does not work, contact us.',
-    s1: 'STEP 1 of 5. Two passwords',
-    s1_text: [
-      'Password for relatives: relatives use it to enter and view the tree. Choose one that is easy to say over the phone.',
-      'Administrator password: for you only. You use it to change the tree and its settings.',
-      'The two passwords must be different. Write them down in a safe place: a password can be replaced later, but never viewed.'
-    ],
-    q_guest: 'Password for relatives (at least 8 characters): ',
-    q_admin: 'Administrator password (at least 10 characters): ',
-    e_empty: 'The password cannot be empty. Try again.',
-    e_guest_short: 'Too short: the password for relatives needs at least 8 characters. Try again.',
-    e_admin_short: 'Too short: the administrator password needs at least 10 characters. Try again.',
-    e_same: 'The administrator password must differ from the password for relatives. Try again.',
-    e_weak: 'This password is too simple. Choose another one.',
-    pw_ok: 'Passwords accepted.',
-    s2: 'STEP 2 of 5. Sign in to Cloudflare',
+    already: 'It looks like the installation was already done in this folder (the settings are already written). There is no need to repeat it. If something does not work, contact us.',
+    s2: 'STEP 1 of 4. Sign in to Cloudflare',
     s2_text: [
       'Cloudflare is a free service where your tree will live.',
       'If you do not have an account yet, create it now: open cloudflare.com, click Sign up, enter your e-mail and a password, and confirm the e-mail from the letter.',
@@ -156,7 +132,7 @@ const M = {
     login_unsure: 'Could not check the Cloudflare sign-in. Continuing; if an error appears next, run the installation again.',
     login_giveup: 'Could not sign in to Cloudflare in three attempts. Check that you can sign in at dash.cloudflare.com, and run the installation again.',
     log_hint: 'Details are saved in the file install-log.txt (in the installation folder). If you cannot solve it, send us this file. Passwords are never written to it.',
-    s3: 'STEP 3 of 5. Storages',
+    s3: 'STEP 2 of 4. Storages',
     s3_text: 'Creating two storages: one for the tree data and one for photos.',
     kv_ok: 'The data storage was created.',
     kv_reuse: 'The data storage was created earlier (in a previous run), using it.',
@@ -165,15 +141,15 @@ const M = {
     r2_ok: 'The photo storage was created.',
     r2_reuse: 'The photo storage was created earlier (in a previous run), using it.',
     r2_skip: 'The photo storage could not be created (Cloudflare may ask you to enable this service in your account first). This is fine: the tree will work, and photo upload can be enabled later.',
-    s4: 'STEP 4 of 5. The tree server',
+    s4: 'STEP 3 of 4. The tree server',
     s4_text: 'Publishing the "server": it stores the data and checks the passwords.',
     conf: 'Saving the settings...',
-    conf_bad: 'Could not write the passwords into the settings. Nothing was published. Contact us.',
+    conf_bad: 'Could not write the settings. Nothing was published. Contact us.',
     worker_ok: 'The server is published: ',
     worker_fail: 'Could not publish the server. Reason: ',
     worker_fail2: 'Run the installation again. If it repeats, contact us and send this text.',
     worker_nourl: 'The server is published, but its address could not be found automatically. Contact us.',
-    s5: 'STEP 5 of 5. The tree site',
+    s5: 'STEP 4 of 4. The tree site',
     s5_text: 'Publishing the site itself, which your relatives will open.',
     site_bad: 'Could not prepare the site files: ',
     site_fail: 'Could not publish the site. Reason: ',
@@ -181,12 +157,13 @@ const M = {
     done: 'DONE! Your family tree:',
     next: [
       'What to do next:',
-      '  1. Open the link above in your browser.',
-      '  2. Sign in with the administrator password (the one you chose in step 1).',
-      '  3. The tree will offer a short form: the family name and your e-mail. It takes a minute.',
-      '  4. Send your relatives the link and the password for relatives.'
+      '  1. Your tree opens in the browser (on the first-open link). If it did not open, open that link by hand.',
+      '  2. There you choose two passwords: one for the administrator (you only) and one for relatives. The page explains what each is for.',
+      '  3. Then the tree offers a short form: the family name and your e-mail. It takes a minute.',
+      '  4. Send your relatives the plain site address (without #) and the password for relatives.'
     ],
-    saved_in: 'The link is saved in the file install-result.txt (passwords are never written to it).',
+    first_link: 'First-open link (one-time: you choose the passwords with it):',
+    saved_in: 'Both links are saved in the file install-result.txt. Do not show the first-open link to anyone until you have chosen the passwords.',
     opening: 'Opening your tree in the browser. If the page does not open at once, wait a minute and refresh it (a new site sometimes appears with a delay).',
   }
 };
@@ -260,7 +237,6 @@ function openBrowser(url) {
     else execSync('xdg-open "' + url + '"', { stdio: 'ignore' });
   } catch (e) { log('could not open the browser: ' + why(e)); }
 }
-const WEAK = ['12345678', '123456789', '1234567890', 'password', 'qwertyui', '11111111', 'qwertyuiop', 'password1'];
 
 function die() { say(T.log_hint); rl.close(); process.exit(1); }
 
@@ -288,17 +264,6 @@ async function ensureLogin() {
   die();
 }
 
-async function askPassword(q, minLen, shortMsg, other) {
-  for (;;) {
-    const v = await ask(q);
-    if (!v) { say(T.e_empty); continue; }
-    if (v.length < minLen) { say(shortMsg); continue; }
-    if (WEAK.includes(v.toLowerCase())) { say(T.e_weak); continue; }
-    if (other !== undefined && v === other) { say(T.e_same); continue; }
-    return v;
-  }
-}
-
 (async () => {
   say('');
   say(T.title);
@@ -308,7 +273,7 @@ async function askPassword(q, minLen, shortMsg, other) {
   const tomlPath = P('wrangler.toml');
   const origPath = P('wrangler.toml.original');   // pristine copy: lets a failed run be repeated from the start
   let toml = fs.readFileSync(tomlPath, 'utf8');
-  const fresh = toml.includes('PLACEHOLDER_GUEST_HASH') && toml.includes('PLACEHOLDER_ADMIN_HASH');
+  const fresh = toml.includes('PLACEHOLDER_SETUP_TOKEN_HASH');
   if (fresh) {
     if (!fs.existsSync(origPath)) fs.writeFileSync(origPath, toml);
   } else if (!fs.existsSync(P('install-result.txt')) && fs.existsSync(origPath)) {
@@ -325,19 +290,15 @@ async function askPassword(q, minLen, shortMsg, other) {
   try { fs.writeFileSync(P('TERMS.txt'), [T.terms_title].concat(T.terms).join('\r\n') + '\r\n'); } catch (e) { /* the copy is a convenience */ }
   log('terms accepted (version ' + TERMS_VERSION + ')');
 
-  // ---- step 1: passwords ----
-  say(''); say(T.s1); sayAll(T.s1_text); say('');
-  const guest = await askPassword(T.q_guest, 8, T.e_guest_short);
-  const admin = await askPassword(T.q_admin, 10, T.e_admin_short, guest);
-  const gHash = sha256(guest);
-  const aHash = sha256(admin);
-  say(T.pw_ok);
+  // ---- the one-time key for choosing the passwords in the browser (only its hash goes into the settings file) ----
+  const setupToken = crypto.randomBytes(24).toString('hex');   // 48 hex characters; shown to the buyer, never written to the log
+  const tokenHash = sha256(setupToken);
 
-  // ---- step 2: Cloudflare sign-in ----
+  // ---- step 1: Cloudflare sign-in ----
   say(''); say(T.s2); sayAll(T.s2_text); say('');
   await ensureLogin();
 
-  // ---- step 3: storages ----
+  // ---- step 2: storages ----
   say(''); say(T.s3); say(T.s3_text);
   const state = loadState();
   let kvId = state.kvId || null;
@@ -374,15 +335,15 @@ async function askPassword(q, minLen, shortMsg, other) {
 
   // ---- settings file ----
   say(''); say(T.s4); say(T.s4_text); say(T.conf);
-  toml = toml.replace('PLACEHOLDER_GUEST_HASH', gHash).replace('PLACEHOLDER_ADMIN_HASH', aHash).replace('placeholder-kv-id', kvId);
+  toml = toml.replace('PLACEHOLDER_SETUP_TOKEN_HASH', tokenHash).replace('placeholder-kv-id', kvId);
   if (bucket) toml = toml.replace('placeholder-photos-bucket-name', bucket);
   else toml = toml.replace(/\r?\n?\[\[r2_buckets\]\][\s\S]*?(?=\r?\n\[|$)/, '');   // no photo storage: leave its block out, or the publish would fail
-  if (toml.includes('PLACEHOLDER_GUEST_HASH') || toml.includes('PLACEHOLDER_ADMIN_HASH') || toml.includes('placeholder-kv-id')) {
+  if (toml.includes('PLACEHOLDER_SETUP_TOKEN_HASH') || toml.includes('placeholder-kv-id')) {
     say(T.conf_bad); die();
   }
   fs.writeFileSync(tomlPath, toml);
 
-  // ---- step 4: Worker ----
+  // ---- step 3: Worker ----
   let workerUrl = null;
   try {
     const out = runCapture('npx --yes wrangler deploy');
@@ -394,7 +355,7 @@ async function askPassword(q, minLen, shortMsg, other) {
   if (!workerUrl) { say(T.worker_nourl); die(); }
   say(T.worker_ok + workerUrl);
 
-  // ---- step 5: the site (only public files go into the "site" folder) ----
+  // ---- step 4: the site (only public files go into the "site" folder) ----
   say(''); say(T.s5); say(T.s5_text);
   const siteDir = P('site');
   try {
@@ -427,10 +388,12 @@ async function askPassword(q, minLen, shortMsg, other) {
   }
 
   // ---- result ----
-  fs.writeFileSync(P('install-result.txt'), 'Site: ' + siteUrl + '\r\nServer: ' + workerUrl + '\r\nDate: ' + new Date().toISOString() + '\r\n' + (order ? 'Order: ' + order + '\r\n' : '') + 'Terms: accepted (version ' + TERMS_VERSION + ')\r\n');
+  const setupUrl = siteUrl + '/#setup=' + setupToken;   // after the # sign: the browser never sends it to a server
+  fs.writeFileSync(P('install-result.txt'), 'Site: ' + siteUrl + '\r\nFirst-open link (one-time, works only until the passwords are chosen; do not share this file before that): ' + setupUrl + '\r\nServer: ' + workerUrl + '\r\nDate: ' + new Date().toISOString() + '\r\n' + (order ? 'Order: ' + order + '\r\n' : '') + 'Terms: accepted (version ' + TERMS_VERSION + ')\r\n');
   say(''); say(T.done); say('   ' + siteUrl); say('');
+  console.log(T.first_link); console.log('   ' + setupUrl); console.log('');   // shown to the buyer, but NOT written to the log: until the passwords are chosen the key is a secret
   sayAll(T.next); say(''); say(T.saved_in); say('');
   say(T.opening);
-  openBrowser(siteUrl);
+  openBrowser(setupUrl);
   rl.close();
 })();
