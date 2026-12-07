@@ -8,6 +8,8 @@
 // and opens the site on a link that carries the key after the # sign (so it never reaches a server): https://<site>/#setup=<key>
 // Messages are in the language of the operating system (Russian, otherwise English). FT_LANG=ru|en overrides it.
 // FT_DRY=1 runs the whole flow without calling Cloudflare (used by test-data/setup-test.js).
+// By default the installer asks for NOTHING in this window (no "press Enter"): what it would ask is given to the buyer with the order.
+// FT_CONFIRM=1 (or the argument --confirm) brings back the two old pauses: the terms of use and the start of the Cloudflare sign-in.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -16,6 +18,7 @@ const readline = require('readline');
 const { execSync } = require('child_process');
 
 const DRY = process.env.FT_DRY === '1';
+const CONFIRM = process.env.FT_CONFIRM === '1' || process.argv.includes('--confirm');
 const ROOT = __dirname;
 
 function detectLang() {
@@ -32,7 +35,7 @@ const M = {
     title: '\u{1F333} Установка вашего семейного дерева',
     intro: [
       'Сейчас мы по шагам установим ваше семейное дерево. Это займёт 5-10 минут.',
-      'Ничего сложного делать не нужно: отвечайте на вопросы и нажимайте Enter.',
+      'Ничего вводить в этом окне не нужно: когда понадобится, откроется браузер. Просто ждите.',
       'Не закрывайте это окно, пока не увидите слово «ГОТОВО».',
       '',
       'Что будет: 1) вход в Cloudflare, 2) хранилища, 3) сервер дерева, 4) сам сайт. Два пароля вы придумаете в самом конце, уже в браузере.'
@@ -47,16 +50,17 @@ const M = {
       '6. Вопросы: slvm97238@gmail.com'
     ],
     terms_prompt: 'Нажмите Enter, если принимаете эти условия и хотите продолжить. Если не согласны, просто закройте это окно.',
+    terms_note: 'Условия использования (версия 1) переданы вам вместе с заказом. Копия сохранена в файле TERMS.txt.',
     order_line: 'Номер заказа: ',
     already: 'Похоже, установка уже была выполнена в этой папке (настройки уже записаны). Повторять её не нужно. Если что-то не работает, напишите нам.',
     s2: 'ШАГ 1 из 4. Вход в Cloudflare',
     s2_text: [
       'Cloudflare - бесплатный сервис, на котором будет жить ваше дерево.',
-      'Если у вас ещё нет аккаунта, создайте его сейчас: откройте cloudflare.com, нажмите Sign up, введите почту и пароль и подтвердите почту по письму.',
-      'Когда аккаунт готов, вернитесь сюда и нажмите Enter. Откроется окно браузера: войдите в аккаунт и нажмите кнопку разрешения (Allow).',
-      'На вход даётся 2 минуты, поэтому сначала создайте аккаунт, а потом нажимайте Enter. Если не успеете, ничего страшного: можно будет повторить.'
+      'Сейчас откроется окно браузера Cloudflare. Если у вас уже есть аккаунт, войдите. Если нет, нажмите на этой странице Sign up, введите почту и пароль и подтвердите почту по письму. Затем нажмите кнопку разрешения (Allow).',
+      'На это даётся 2 минуты. Если не успеете, ничего страшного: установщик предложит повторить.'
     ],
     q_enter: 'Нажмите Enter, когда будете готовы...',
+    q_retry: 'Нажмите Enter, чтобы попробовать войти ещё раз...',
     logged_in: 'Похоже, вы уже вошли в Cloudflare. Продолжаем.',
     login_ok: 'Вход в Cloudflare выполнен. Вкладку браузера «Authorization granted» можно закрыть.',
     login_fail: 'Вход в Cloudflare не завершился (на него даётся 2 минуты). Ничего страшного: попробуем ещё раз.',
@@ -101,7 +105,7 @@ const M = {
     title: '\u{1F333} Installing your family tree',
     intro: [
       'We will now install your family tree step by step. It takes 5-10 minutes.',
-      'Nothing difficult is needed: answer the questions and press Enter.',
+      'There is nothing to type in this window: when needed, a browser window will open. Just wait.',
       'Do not close this window until you see the word "DONE".',
       '',
       'What will happen: 1) sign in to Cloudflare, 2) storages, 3) the tree server, 4) the site itself. You will choose the two passwords at the very end, in the browser.'
@@ -116,16 +120,17 @@ const M = {
       '6. Questions: slvm97238@gmail.com'
     ],
     terms_prompt: 'Press Enter if you accept these terms and want to continue. If you do not agree, just close this window.',
+    terms_note: 'The terms of use (version 1) came with your order. A copy is saved in the file TERMS.txt.',
     order_line: 'Order number: ',
     already: 'It looks like the installation was already done in this folder (the settings are already written). There is no need to repeat it. If something does not work, contact us.',
     s2: 'STEP 1 of 4. Sign in to Cloudflare',
     s2_text: [
       'Cloudflare is a free service where your tree will live.',
-      'If you do not have an account yet, create it now: open cloudflare.com, click Sign up, enter your e-mail and a password, and confirm the e-mail from the letter.',
-      'When the account is ready, come back here and press Enter. A browser window will open: sign in and click the permission button (Allow).',
-      'You get 2 minutes to sign in, so create the account first and press Enter afterwards. If you run out of time, no problem: you can try again.'
+      'A browser window of Cloudflare will open now. If you already have an account, sign in. If not, click Sign up on that page, enter your e-mail and a password, and confirm the e-mail from the letter. Then click the permission button (Allow).',
+      'You get 2 minutes for this. If you run out of time, no problem: the installer will offer to try again.'
     ],
     q_enter: 'Press Enter when you are ready...',
+    q_retry: 'Press Enter to try signing in again...',
     logged_in: 'It looks like you are already signed in to Cloudflare. Continuing.',
     login_ok: 'Signed in to Cloudflare. You can close the browser tab "Authorization granted".',
     login_fail: 'The sign-in to Cloudflare did not finish (you get 2 minutes for it). No problem: we will try again.',
@@ -253,7 +258,7 @@ function whoami() {
 async function ensureLogin() {
   if (whoami() === true) { say(T.logged_in); return; }
   for (let attempt = 1; attempt <= 3; attempt++) {
-    await ask('   ' + T.q_enter);
+    if (CONFIRM || attempt > 1) await ask('   ' + (attempt > 1 ? T.q_retry : T.q_enter));   // the first attempt starts by itself; only a repeat after a failure waits for Enter
     try { runStream('npx --yes wrangler login'); } catch (e) { log('login error: ' + why(e)); }
     const st = whoami();
     if (st === true) { say(T.login_ok); return; }
@@ -286,9 +291,10 @@ async function ensureLogin() {
   const order = readOrder();
   if (order) { say(''); say(T.order_line + order); }
   say(''); say(T.terms_title); sayAll(T.terms); say('');
-  await ask('   ' + T.terms_prompt);
+  if (CONFIRM) await ask('   ' + T.terms_prompt);   // by default nothing is asked: the terms came with the order
+  else say(T.terms_note);
   try { fs.writeFileSync(P('TERMS.txt'), [T.terms_title].concat(T.terms).join('\r\n') + '\r\n'); } catch (e) { /* the copy is a convenience */ }
-  log('terms accepted (version ' + TERMS_VERSION + ')');
+  log('terms ' + (CONFIRM ? 'accepted' : 'shown') + ' (version ' + TERMS_VERSION + ')');
 
   // ---- the one-time key for choosing the passwords in the browser (only its hash goes into the settings file) ----
   const setupToken = crypto.randomBytes(24).toString('hex');   // 48 hex characters; shown to the buyer, never written to the log
@@ -389,7 +395,7 @@ async function ensureLogin() {
 
   // ---- result ----
   const setupUrl = siteUrl + '/#setup=' + setupToken;   // after the # sign: the browser never sends it to a server
-  fs.writeFileSync(P('install-result.txt'), 'Site: ' + siteUrl + '\r\nFirst-open link (one-time, works only until the passwords are chosen; do not share this file before that): ' + setupUrl + '\r\nServer: ' + workerUrl + '\r\nDate: ' + new Date().toISOString() + '\r\n' + (order ? 'Order: ' + order + '\r\n' : '') + 'Terms: accepted (version ' + TERMS_VERSION + ')\r\n');
+  fs.writeFileSync(P('install-result.txt'), 'Site: ' + siteUrl + '\r\nFirst-open link (one-time, works only until the passwords are chosen; do not share this file before that): ' + setupUrl + '\r\nServer: ' + workerUrl + '\r\nDate: ' + new Date().toISOString() + '\r\n' + (order ? 'Order: ' + order + '\r\n' : '') + 'Terms: ' + (CONFIRM ? 'accepted' : 'shown at the start of the installation') + ' (version ' + TERMS_VERSION + ')\r\n');
   say(''); say(T.done); say('   ' + siteUrl); say('');
   console.log(T.first_link); console.log('   ' + setupUrl); console.log('');   // shown to the buyer, but NOT written to the log: until the passwords are chosen the key is a secret
   sayAll(T.next); say(''); say(T.saved_in); say('');

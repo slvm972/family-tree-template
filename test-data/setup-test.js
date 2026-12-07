@@ -28,9 +28,12 @@ function setup(files) {
   return dir;
 }
 function run(dir, lines, env, raw) {
-  // the first typed line is the Enter that accepts the terms of use (unless raw input is requested)
-  // raw input with no lines at all means: nothing is typed and the input simply closes (not even the Enter that accepts the terms)
-  const input = (raw && !lines.length) ? '' : (raw ? lines : [''].concat(lines)).join('\n') + '\n';
+  // By default the installer asks for nothing, so nothing has to be typed. With FT_CONFIRM=1 the pauses come back:
+  // then the first typed line is the Enter that accepts the terms of use (unless raw input is requested).
+  // Empty input means the input simply closes: any question the installer asked would end the run with exit code 1.
+  const confirm = !!(env && env.FT_CONFIRM === '1');
+  const typed = raw ? lines : (confirm ? [''].concat(lines) : lines);
+  const input = typed.length ? typed.join('\n') + '\n' : '';
   const r = spawnSync(process.execPath, [path.join(dir, 'setup.js')], {
     cwd: dir, input, encoding: 'utf8',
     env: Object.assign({}, process.env, { FT_DRY: '1', FT_LANG: 'en' }, env || {}),
@@ -43,8 +46,8 @@ function check(name, cond, extra) {
   else { failed++; console.log('FAIL ' + name + (extra ? ' (' + String(extra).slice(0, 200) + ')' : '')); }
 }
 const sha = x => crypto.createHash('sha256').update(x).digest('hex');
-// The installer no longer asks for passwords (they are chosen in the browser). After the terms, only Enter presses for the Cloudflare sign-in can be needed.
-const GOOD = ['', ''];
+// The installer asks for nothing at all (the passwords are chosen in the browser, the terms come with the order, the Cloudflare sign-in starts by itself).
+const GOOD = [];
 // The address the installer opened in the browser (a dry run writes it to dry-commands.log), and the one-time key inside it.
 function openedUrl(dir) {
   const f = path.join(dir, 'dry-commands.log');
@@ -120,9 +123,9 @@ r = run(d, GOOD);
 check('already signed in: the sign-in is skipped without asking for Enter', r.out.includes('already signed in') && !r.out.includes('wrangler login'), r.out.slice(0, 400));
 d = setup();
 r = run(d, GOOD, { FT_LOGIN_FAILS: '0' });
-check('not signed in yet: asks for Enter, signs in, continues', r.code === 0 && r.out.includes('Signed in to Cloudflare.') && r.out.includes('wrangler login') && r.out.includes('DONE!'), r.out.slice(-250));
-check('the instructions tell to create the account BEFORE pressing Enter and mention the 2 minutes', r.out.includes('create it now') && r.out.includes('2 minutes'));
-const MORE = ['', '', ''];   // three Enter presses: three sign-in attempts
+check('not signed in yet: signs in by itself (no Enter), continues', r.code === 0 && r.out.includes('Signed in to Cloudflare.') && r.out.includes('wrangler login') && r.out.includes('DONE!') && !/Press Enter/.test(r.out), r.out.slice(-250));
+check('the sign-in text says the account can be created on the Cloudflare page, and mentions the 2 minutes', r.out.includes('Sign up') && r.out.includes('2 minutes'), r.out.slice(0, 900));
+const MORE = ['', ''];   // the first sign-in attempt starts by itself; each repeat waits for one Enter
 d = setup();
 r = run(d, MORE, { FT_LOGIN_FAILS: '2' });
 check('a sign-in that fails twice is repeated and then succeeds', r.code === 0 && (r.out.match(/did not finish/g) || []).length === 2 && r.out.includes('Signed in to Cloudflare.') && r.out.includes('DONE!'), r.out.slice(-300));
@@ -154,14 +157,14 @@ check('the state file keeps only storage ids, no key', stTxt.includes('kvId') &&
 // 10. terms of use and the order number
 d = setup();
 r = run(d, GOOD);
-check('the terms of use are shown before anything is asked', r.out.includes('TERMS OF USE') && r.out.indexOf('TERMS OF USE') < r.out.indexOf('STEP 1 of 4'), r.out.slice(0, 300));
+check('the terms of use are shown before anything is done', r.out.includes('TERMS OF USE') && r.out.indexOf('TERMS OF USE') < r.out.indexOf('STEP 1 of 4'), r.out.slice(0, 300));
 check('the terms mention one tree, no resale, own data, support and the contact', ['ONE family tree', 'resell', 'belongs to you', 'Paid support', 'slvm97238@gmail.com'].every(x => r.out.includes(x)));
 check('a copy of the accepted terms is saved as TERMS.txt', fs.existsSync(path.join(d, 'TERMS.txt')) && fs.readFileSync(path.join(d, 'TERMS.txt'), 'utf8').includes('TERMS OF USE'));
 const res10 = fs.readFileSync(path.join(d, 'install-result.txt'), 'utf8');
-check('the result file records that the terms were accepted', res10.includes('Terms: accepted (version 1)'), res10);
+check('the result file records that the terms were shown at the start (version 1)', res10.includes('Terms: shown at the start of the installation (version 1)'), res10);
 d = setup();
-r = run(d, [], {}, true);
-check('without accepting the terms nothing is done (exit 1)', r.code === 1 && !fs.existsSync(path.join(d, 'site')) && !fs.existsSync(path.join(d, 'install-state.json')) && fs.readFileSync(path.join(d, 'wrangler.toml'), 'utf8').includes('PLACEHOLDER_SETUP_TOKEN_HASH'), r.code + ' ' + r.out.slice(-200));
+r = run(d, [], { FT_CONFIRM: '1' }, true);
+check('FT_CONFIRM=1: without the Enter that accepts the terms nothing is done (exit 1)', r.code === 1 && !fs.existsSync(path.join(d, 'site')) && !fs.existsSync(path.join(d, 'install-state.json')) && fs.readFileSync(path.join(d, 'wrangler.toml'), 'utf8').includes('PLACEHOLDER_SETUP_TOKEN_HASH'), r.code + ' ' + r.out.slice(-200));
 d = setup();
 r = run(d, GOOD, { FT_LANG: 'ru' });
 check('Russian system: the terms are in Russian', r.out.includes('\u0423\u0421\u041B\u041E\u0412\u0418\u042F \u0418\u0421\u041F\u041E\u041B\u042C\u0417\u041E\u0412\u0410\u041D\u0418\u042F') && r.out.includes('\u041E\u0414\u041D\u041E \u0441\u0435\u043C\u0435\u0439\u043D\u043E\u0435 \u0434\u0435\u0440\u0435\u0432\u043E'), r.out.slice(0, 200));
@@ -189,7 +192,6 @@ check('if publishing fails, nothing is opened', r.code === 1 && !/^OPEN /m.test(
 // 12. the one-time key (passwords are chosen in the browser, see the Worker routes /api/setup-status and /api/setup)
 d = setup();
 r = run(d, []);
-check('nothing but the terms Enter is needed when already signed in to Cloudflare', r.code === 0 && r.out.includes('DONE!'), r.code + ' ' + r.out.slice(-200));
 const resA = rd(d, 'install-result.txt');
 const urlA = openedUrl(d);
 check('the result file has the plain site address and the first-open link with the key', /Site: https:\/\/family-tree-[0-9a-f]{6}\.pages\.dev\r?\n/.test(resA) && !!urlA && resA.includes('First-open link') && resA.includes(urlA), resA);
@@ -209,6 +211,34 @@ check('Russian system: the closing text tells that the passwords are chosen in t
 d = setup();
 r = run(d, GOOD, { FT_FAIL_KV: '1' });
 check('a failure before the settings step leaves the key placeholder in the settings file', rd(d, 'wrangler.toml').includes('PLACEHOLDER_SETUP_TOKEN_HASH'));
+
+// 13. silent mode: from the start of the .bat to the first-open link the installer never waits for a key press
+d = setup();
+r = run(d, []);
+check('by default the installer finishes with NO input at all (it never waits for a key)', r.code === 0 && r.out.includes('DONE!'), r.code + ' ' + r.out.slice(-300));
+check('the output has no "Press Enter" (English) and no "Enter" request (Russian)', !/Press Enter/.test(r.out) && !/Enter, /.test(r.out));
+check('the terms are still shown, with a note that they came with the order, and TERMS.txt is saved', r.out.includes('TERMS OF USE') && r.out.includes('came with your order') && rd(d, 'TERMS.txt').includes('TERMS OF USE'), r.out.slice(0, 700));
+check('the intro tells that nothing has to be typed in this window', r.out.includes('nothing to type in this window'), r.out.slice(0, 500));
+check('the log says the terms were shown (not "accepted")', rd(d, 'install-log.txt').includes('terms shown (version 1)'));
+d = setup();
+r = run(d, [], { FT_LANG: 'ru' });
+check('Russian system: no request to press Enter either', r.code === 0 && !/Enter/.test(r.out.replace(/install-result\.txt/g, '')), r.out.slice(0, 600));
+d = setup();
+r = run(d, [], { FT_LOGIN_FAILS: '0' });
+check('not signed in yet and NO input: the sign-in still starts by itself and the run finishes', r.code === 0 && r.out.includes('wrangler login') && r.out.includes('DONE!'), r.code + ' ' + r.out.slice(-250));
+d = setup();
+r = run(d, [], { FT_LOGIN_FAILS: '1' });
+check('after a failed sign-in the repeat waits for Enter (with no input the run stops: exit 1)', r.code === 1 && r.out.includes('Press Enter to try signing in again'), r.code + ' ' + r.out.slice(-250));
+d = setup();
+r = run(d, [''], { FT_LOGIN_FAILS: '1' });
+check('one Enter is enough for that repeat, then the installation goes on', r.code === 0 && r.out.includes('did not finish') && r.out.includes('DONE!'), r.out.slice(-300));
+d = setup();
+r = run(d, [], { FT_CONFIRM: '1' });
+check('FT_CONFIRM=1 brings the terms question back (here answered by the Enter typed for it)', r.code === 0 && r.out.includes('Press Enter if you accept'), r.code + ' ' + r.out.slice(-200));
+check('FT_CONFIRM=1: the result file says the terms were accepted', rd(d, 'install-result.txt').includes('Terms: accepted (version 1)'));
+d = setup();
+r = run(d, [''], { FT_CONFIRM: '1', FT_LOGIN_FAILS: '0' });
+check('FT_CONFIRM=1: the sign-in question comes back too', r.code === 0 && r.out.includes('Press Enter when you are ready') && r.out.includes('DONE!'), r.out.slice(-300));
 
 console.log(failed ? ('\n' + failed + ' check(s) FAILED') : '\nall checks passed');
 process.exit(failed ? 1 : 0);
