@@ -368,7 +368,8 @@ var TreeSetup = (function () {
   function storeKey(k) { try { sessionStorage.setItem(STORE_KEY, k); } catch (e) {} }
   function forgetKey() { try { sessionStorage.removeItem(STORE_KEY); } catch (e) {} }
   function cleanUrl() {
-    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    // window.history, not the bare name: index.html declares its own global "const history = []" (the navigation stack), which hides the browser's one
+    try { window.history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   }
 
   function finish(adminPassword) {

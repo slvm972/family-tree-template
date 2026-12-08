@@ -83,5 +83,10 @@ const afterFn = fnPos > 0 ? html.slice(fnPos, fnPos + 600) : '';
 check('loadTree() asks TreeSetup first and stops when the setup screen takes over', /async function loadTree\(\) \{\s*\r?\n\s*\/\/[^\r\n]*\r?\n\s*if \(typeof TreeSetup !== 'undefined' && await TreeSetup\.run\(\)\) return;/.test(afterFn), afterFn.slice(0, 260));
 check('the call is guarded, so a page without the module still works', /typeof TreeSetup !== 'undefined'/.test(afterFn));
 
+// ---- the page's own globals: index.html declares "const history = []" (the navigation stack), which hides the browser's history ----
+check('index.html declares its own global "history" (so a bare "history." in the module would silently fail)', /^const history\s*=\s*\[\]/m.test(html));
+const srcNoComments = src.replace(/\/\/[^\n]*/g, '');
+check('the module uses window.history (never the bare name, which the page shadows) to remove the key from the address bar', /window\.history\.replaceState/.test(srcNoComments) && !/(^|[^.\w$])history\./m.test(srcNoComments));
+
 console.log(failed ? ('\n' + failed + ' check(s) FAILED') : '\nall checks passed');
 process.exit(failed ? 1 : 0);
