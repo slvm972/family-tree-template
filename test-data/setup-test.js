@@ -125,13 +125,14 @@ d = setup();
 r = run(d, GOOD, { FT_LOGIN_FAILS: '0' });
 check('not signed in yet: signs in by itself (no Enter), continues', r.code === 0 && r.out.includes('Signed in to Cloudflare.') && r.out.includes('wrangler login') && r.out.includes('DONE!') && !/Press Enter/.test(r.out), r.out.slice(-250));
 check('the sign-in text says the account can be created on the Cloudflare page, and mentions the 2 minutes', r.out.includes('Sign up') && r.out.includes('2 minutes'), r.out.slice(0, 900));
-const MORE = ['', ''];   // the first sign-in attempt starts by itself; each repeat waits for one Enter
 d = setup();
-r = run(d, MORE, { FT_LOGIN_FAILS: '2' });
-check('a sign-in that fails twice is repeated and then succeeds', r.code === 0 && (r.out.match(/did not finish/g) || []).length === 2 && r.out.includes('Signed in to Cloudflare.') && r.out.includes('DONE!'), r.out.slice(-300));
+r = run(d, [], { FT_LOGIN_FAILS: '2' });
+check('a sign-in window that expires twice is repeated by itself (no Enter) and then succeeds', r.code === 0 && (r.out.match(/window expired/g) || []).length === 2 && (r.out.match(/wrangler login/g) || []).length === 3 && r.out.includes('Signed in to Cloudflare.') && r.out.includes('DONE!') && !/Press Enter/.test(r.out), r.out.slice(-400));
+check('the expired-window message tells to use the NEWEST browser tab', /NEWEST browser tab/.test(r.out));
 d = setup();
-r = run(d, MORE, { FT_LOGIN_FAILS: '9' });
-check('a sign-in that never succeeds stops after three attempts and points to the log', r.code === 1 && r.out.includes('three attempts') && r.out.includes('install-log.txt'), r.out.slice(-300));
+r = run(d, [], { FT_LOGIN_FAILS: '99', FT_LOGIN_ATTEMPTS: '3' });
+check('a sign-in that never succeeds stops after the allowed attempts and points to the log', r.code === 1 && r.out.includes('all the attempts') && r.out.includes('install-log.txt') && (r.out.match(/> npx --yes wrangler login/g) || []).length === 3 && (r.out.match(/window expired/g) || []).length === 2, r.out.slice(-400));
+check('the last failed window does not promise a new one (the expired message is shown only when another window follows)', (r.out.match(/window expired/g) || []).length === 2);
 check('after a failed sign-in nothing was created or published and the settings file is untouched',
   !fs.existsSync(path.join(d, 'site')) && !fs.existsSync(path.join(d, 'install-result.txt')) && fs.readFileSync(path.join(d, 'wrangler.toml'), 'utf8').includes('PLACEHOLDER_SETUP_TOKEN_HASH'));
 
@@ -228,10 +229,16 @@ r = run(d, [], { FT_LOGIN_FAILS: '0' });
 check('not signed in yet and NO input: the sign-in still starts by itself and the run finishes', r.code === 0 && r.out.includes('wrangler login') && r.out.includes('DONE!'), r.code + ' ' + r.out.slice(-250));
 d = setup();
 r = run(d, [], { FT_LOGIN_FAILS: '1' });
-check('after a failed sign-in the repeat waits for Enter (with no input the run stops: exit 1)', r.code === 1 && r.out.includes('Press Enter to try signing in again'), r.code + ' ' + r.out.slice(-250));
+check('after an expired sign-in window the repeat starts by itself: no input at all and the run still finishes', r.code === 0 && r.out.includes('window expired') && r.out.includes('DONE!') && !/Press Enter/.test(r.out), r.code + ' ' + r.out.slice(-300));
 d = setup();
-r = run(d, [''], { FT_LOGIN_FAILS: '1' });
-check('one Enter is enough for that repeat, then the installation goes on', r.code === 0 && r.out.includes('did not finish') && r.out.includes('DONE!'), r.out.slice(-300));
+r = run(d, [], { FT_LOGIN_FAILS: '99' });
+check('by default the installer opens the sign-in window up to 10 times (about 20 minutes) before giving up, with no input', r.code === 1 && (r.out.match(/> npx --yes wrangler login/g) || []).length === 10 && r.out.includes('all the attempts') && !/Press Enter/.test(r.out), (r.out.match(/> npx --yes wrangler login/g) || []).length + ' ' + r.out.slice(-200));
+d = setup();
+r = run(d, [], { FT_LOGIN_FAILS: '5' });
+check('a person who needs about 12 minutes (6 windows) is still served without any key press', r.code === 0 && (r.out.match(/> npx --yes wrangler login/g) || []).length === 6 && r.out.includes('DONE!'), r.out.slice(-300));
+d = setup();
+r = run(d, ['', ''], { FT_CONFIRM: '1', FT_LOGIN_FAILS: '1' });   // the terms Enter is added by run(); then one Enter for the first window and one before the repeat
+check('FT_CONFIRM=1: the old pauses return, including the Enter before a repeat', r.code === 0 && r.out.includes('Press Enter to try signing in again') && r.out.includes('DONE!'), r.out.slice(-300));
 d = setup();
 r = run(d, [], { FT_CONFIRM: '1' });
 check('FT_CONFIRM=1 brings the terms question back (here answered by the Enter typed for it)', r.code === 0 && r.out.includes('Press Enter if you accept'), r.code + ' ' + r.out.slice(-200));

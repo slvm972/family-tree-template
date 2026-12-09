@@ -19,6 +19,7 @@ const { execSync } = require('child_process');
 
 const DRY = process.env.FT_DRY === '1';
 const CONFIRM = process.env.FT_CONFIRM === '1' || process.argv.includes('--confirm');
+const LOGIN_ATTEMPTS = Math.max(1, parseInt(process.env.FT_LOGIN_ATTEMPTS, 10) || 10);   // every sign-in window lasts 2 minutes (wrangler's own limit): 10 windows = about 20 minutes
 const ROOT = __dirname;
 
 function detectLang() {
@@ -57,15 +58,15 @@ const M = {
     s2_text: [
       'Cloudflare - бесплатный сервис, на котором будет жить ваше дерево.',
       'Сейчас откроется окно браузера Cloudflare. Если у вас уже есть аккаунт, войдите. Если нет, нажмите на этой странице Sign up, введите почту и пароль и подтвердите почту по письму. Затем нажмите кнопку разрешения (Allow).',
-      'На это даётся 2 минуты. Если не успеете, ничего страшного: установщик предложит повторить.'
+      'Каждое окно входа открыто 2 минуты (это ограничение самой программы Cloudflare). Если нужно больше времени, например, чтобы вспомнить пароль, просто подождите: новое окно откроется само, до 10 раз подряд. Пользуйтесь всегда самой новой вкладкой браузера.'
     ],
     q_enter: 'Нажмите Enter, когда будете готовы...',
     q_retry: 'Нажмите Enter, чтобы попробовать войти ещё раз...',
     logged_in: 'Похоже, вы уже вошли в Cloudflare. Продолжаем.',
     login_ok: 'Вход в Cloudflare выполнен. Вкладку браузера «Authorization granted» можно закрыть.',
-    login_fail: 'Вход в Cloudflare не завершился (на него даётся 2 минуты). Ничего страшного: попробуем ещё раз.',
+    login_fail: 'Окно входа истекло (оно открыто 2 минуты). Сейчас откроется новое: если вы уже вошли в Cloudflare, просто нажмите Allow в САМОЙ НОВОЙ вкладке браузера.',
     login_unsure: 'Не удалось проверить вход в Cloudflare. Продолжаем; если дальше появится ошибка, запустите установку ещё раз.',
-    login_giveup: 'Не удалось войти в Cloudflare за три попытки. Проверьте, что вы можете войти на dash.cloudflare.com, и запустите установку ещё раз.',
+    login_giveup: 'Не удалось войти в Cloudflare за все попытки (около 20 минут). Проверьте, что вы можете войти на dash.cloudflare.com, и запустите установку ещё раз.',
     log_hint: 'Подробности записаны в файл install-log.txt (в папке установки). Если не получается, пришлите нам этот файл. Пароли в него не записываются.',
     s3: 'ШАГ 2 из 4. Хранилища',
     s3_text: 'Создаём два хранилища: для данных дерева и для фотографий.',
@@ -127,15 +128,15 @@ const M = {
     s2_text: [
       'Cloudflare is a free service where your tree will live.',
       'A browser window of Cloudflare will open now. If you already have an account, sign in. If not, click Sign up on that page, enter your e-mail and a password, and confirm the e-mail from the letter. Then click the permission button (Allow).',
-      'You get 2 minutes for this. If you run out of time, no problem: the installer will offer to try again.'
+      'Each sign-in window stays open for 2 minutes (a limit of the Cloudflare tool itself). If you need more time, for example to remember a password, just wait: a new window opens by itself, up to 10 times in a row. Always use the newest browser tab.'
     ],
     q_enter: 'Press Enter when you are ready...',
     q_retry: 'Press Enter to try signing in again...',
     logged_in: 'It looks like you are already signed in to Cloudflare. Continuing.',
     login_ok: 'Signed in to Cloudflare. You can close the browser tab "Authorization granted".',
-    login_fail: 'The sign-in to Cloudflare did not finish (you get 2 minutes for it). No problem: we will try again.',
+    login_fail: 'The sign-in window expired (it stays open for 2 minutes). A new one opens now: if you are already signed in to Cloudflare, just click Allow in the NEWEST browser tab.',
     login_unsure: 'Could not check the Cloudflare sign-in. Continuing; if an error appears next, run the installation again.',
-    login_giveup: 'Could not sign in to Cloudflare in three attempts. Check that you can sign in at dash.cloudflare.com, and run the installation again.',
+    login_giveup: 'Could not sign in to Cloudflare in all the attempts (about 20 minutes). Check that you can sign in at dash.cloudflare.com, and run the installation again.',
     log_hint: 'Details are saved in the file install-log.txt (in the installation folder). If you cannot solve it, send us this file. Passwords are never written to it.',
     s3: 'STEP 2 of 4. Storages',
     s3_text: 'Creating two storages: one for the tree data and one for photos.',
@@ -257,13 +258,13 @@ function whoami() {
 // Signing in is the step that most often fails for a newcomer (wrangler waits only 2 minutes for the browser), so it can be repeated.
 async function ensureLogin() {
   if (whoami() === true) { say(T.logged_in); return; }
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    if (CONFIRM || attempt > 1) await ask('   ' + (attempt > 1 ? T.q_retry : T.q_enter));   // the first attempt starts by itself; only a repeat after a failure waits for Enter
+  for (let attempt = 1; attempt <= LOGIN_ATTEMPTS; attempt++) {
+    if (CONFIRM) await ask('   ' + (attempt > 1 ? T.q_retry : T.q_enter));   // by default every attempt, and every repeat after an expired window, starts by itself
     try { runStream('npx --yes wrangler login'); } catch (e) { log('login error: ' + why(e)); }
     const st = whoami();
     if (st === true) { say(T.login_ok); return; }
     if (st === null) { say(T.login_unsure); return; }
-    if (attempt < 3) say(T.login_fail);
+    if (attempt < LOGIN_ATTEMPTS) say(T.login_fail);
   }
   say(T.login_giveup);
   die();
